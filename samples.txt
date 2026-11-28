@@ -1,0 +1,34 @@
+English
+Sold a mixer for 4500
+Spent 800 on supplies
+Service request for Priya, phone number 9876543210, address 12 MG Road, washing machine not spinning, tomorrow at 11 AM
+Ramesh owes 2000
+Received payment 500 from Ramesh
+Add stock 5 mixer grinders
+How much did I sell today?
+Which jobs are pending?
+Change the phone number to 9876543210
+Give it to Suresh
+Completed the service, parts used wire, charged 1200, paid
+Undo last entry
+
+தமிழ்
+மிக்ஸர் விற்றேன் நாலாயிரத்து ஐநூறு
+செலவு 800 கடை பொருட்களுக்கு
+பிரியாவுக்கு வாஷிங் மெஷின் ரிப்பேர், தொலைபேசி எண் 9876543210, முகவரி 12 MG Road, நாளை காலை 11 மணி
+ரமேஷ் 2000 ரூபாய் கடன்
+ரமேஷ் 500 ரூபாய் செலுத்தினார்
+சரக்கு 5 மிக்ஸர் சேர்
+இன்று விற்பனை எவ்வளவு?
+தொலைபேசி எண்ணை 9876543210 என மாற்று
+சுரேஷிடம் ஒப்படை
+
+हिन्दी
+मिक्सर बेचा चार हजार पांच सौ
+आपूर्ति पर 800 खर्च
+प्रिय के लिए वॉशिंग मशीन मरम्मत, फोन नंबर 9876543210, पता 12 MG Road, कल सुबह 11 बजे
+रमेश के 2000 उधार
+रमेश से 500 भुगतान मिला
+स्टॉक में 5 मिक्सर जोड़ो
+आज कितनी बिक्री हुई?
+कौन से काम लंबित हैं?

@@ -1,0 +1,78 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import { classifyIntent, parseWithRules } from "../src/parser.js";
+
+test("classifies an appliance sale as a sale, not a service call", () => {
+  const parsed = parseWithRules("Sold a mixer for 4500");
+  assert.equal(parsed.intent, "sale");
+  assert.equal(parsed.amount, 4500);
+  assert.equal(parsed.customerName, "");
+  assert.match(parsed.description, /mixer/i);
+});
+
+test("extracts a complete service request without mixing customer name into problem", () => {
+  const parsed = parseWithRules("Service request for Priya, phone number 9876543210, address 12 MG Road, washing machine not spinning, tomorrow at 11 AM");
+  assert.equal(parsed.intent, "service");
+  assert.equal(parsed.fields.customerName, "Priya");
+  assert.equal(parsed.fields.phone, "9876543210");
+  assert.equal(parsed.fields.address, "12 MG Road");
+  assert.equal(parsed.fields.appliance, "washing machine");
+  assert.match(parsed.fields.problem, /not spinning/i);
+  assert.match(parsed.fields.preferredTime, /tomorrow.*11 AM/i);
+});
+
+test("understands Tamil intent and compound amount words", () => {
+  const parsed = parseWithRules("மிக்ஸர் விற்றேன் நாலாயிரத்து ஐநூறு");
+  assert.equal(parsed.intent, "sale");
+  assert.equal(parsed.amount, 4500);
+  assert.equal(parsed.language, "ta-IN");
+  assert.equal(classifyIntent("செலவு 800"), "expense");
+  assert.equal(classifyIntent("வாஷிங் மெஷின் ரிப்பேர்"), "service");
+});
+
+test("understands Hindi sale and compound amount words", () => {
+  const parsed = parseWithRules("मिक्सर बेचा चार हजार पांच सौ");
+  assert.equal(parsed.intent, "sale");
+  assert.equal(parsed.amount, 4500);
+  assert.equal(parsed.language, "hi-IN");
+  assert.equal(classifyIntent("800 खर्च"), "expense");
+  assert.equal(classifyIntent("मरम्मत की जरूरत"), "service");
+});
+
+test("extracts a mixed Tamil service request and Hindi customer prefix", () => {
+  const tamil = parseWithRules("பிரியாவுக்கு வாஷிங் மெஷின் ரிப்பேர், தொலைபேசி எண் 9876543210, முகவரி 12 MG Road, நாளை காலை 11 மணி");
+  assert.equal(tamil.intent, "service");
+  assert.equal(tamil.fields.customerName, "பிரியா");
+  assert.equal(tamil.fields.phone, "9876543210");
+  assert.equal(tamil.fields.address, "12 MG Road");
+  assert.match(tamil.fields.preferredTime, /நாளை காலை 11 மணி/);
+  const hindi = parseWithRules("प्रिय के लिए वॉशिंग मशीन मरम्मत, फोन नंबर 9876543210, पता 12 MG Road, कल सुबह 11 बजे");
+  assert.equal(hindi.fields.customerName, "प्रिय");
+  assert.equal(hindi.fields.phone, "9876543210");
+  assert.equal(hindi.fields.address, "12 MG Road");
+});
+
+test("extracts English number words after the sale preposition", () => {
+  const parsed = parseWithRules("Sold two mixers for four thousand five hundred");
+  assert.equal(parsed.intent, "sale");
+  assert.equal(parsed.amount, 4500);
+});
+
+test("classifies credit, payment, stock, and correction commands", () => {
+  assert.equal(parseWithRules("Ramesh owes 2000").intent, "credit");
+  assert.equal(parseWithRules("Received payment 500 from Ramesh").intent, "payment");
+  assert.equal(parseWithRules("Add stock 5 mixer grinders").intent, "stock_in");
+  assert.equal(parseWithRules("Use 2 mixer grinders").intent, "stock_out");
+  assert.equal(parseWithRules("Change the phone number to 9876543210").correction.field, "phone");
+});
+
+test("extracts technician assignment and job-completion details", () => {
+  const assignment = parseWithRules("Give it to Suresh");
+  assert.equal(assignment.intent, "assign");
+  assert.equal(assignment.technician, "Suresh");
+  const update = parseWithRules("Completed the service, parts used wire, charged 1200, paid");
+  assert.equal(update.intent, "job_update");
+  assert.equal(update.amount, 1200);
+  assert.equal(update.parts, "wire");
+  assert.equal(update.paymentStatus, "paid");
+});
