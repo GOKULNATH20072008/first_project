@@ -1,10 +1,11 @@
-const CACHE_NAME = "vaanibiz-shell-v5";
+const CACHE_NAME = "vaanibiz-shell-v7";
 const APP_FILES = [
   "./",
   "./index.html",
   "./manifest.json",
   "./icon.svg",
   "./src/app.js",
+  "./src/attention.js",
   "./src/parser.js",
   "./src/storage.js",
   "./src/speech.js",

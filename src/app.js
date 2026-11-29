@@ -1,5 +1,6 @@
 import { detectLanguage, parseWithLLM, parseWithRules } from "./parser.js";
 import { customerAssignmentMessage, openWhatsApp, paymentReminderMessage, receiptMessage, technicianAssignmentMessage } from "./dispatch.js";
+import { getAttentionItems, seedDemoData } from "./attention.js";
 import { canUndo, getState, getStorageError, makeId, resetState, undoState, updateState } from "./storage.js";
 import { listenOnce, speak, speakThenListen, supportsRecognition } from "./speech.js";
 
@@ -18,12 +19,17 @@ const translations = {
     customersSub: "Tap a customer to review their job and payment history", printSummary: "Print daily summary",
     paymentReminders: "Payment reminders", clearLocal: "Clear local data", technicians: "Technicians", settings: "Settings",
     voiceFollowup: "Add or correct a detail by voice", followupExample: "For example, say “change the phone number to 9876543210”.",
-    applyDetail: "Apply detail", speakConfirm: "Read details & listen for yes/no", confirmSave: "Confirm & save"
+    applyDetail: "Apply detail", speakConfirm: "Read details & listen for yes/no", confirmSave: "Confirm & save",
+    attentionTitle: "Job attention", attentionSub: "Jobs and payments that may need follow-up",
+    attentionEmpty: "Nothing needs attention right now.", attentionAssign: "Assign technician",
+    attentionUpdate: "Update / complete", attentionPayment: "Record payment", attentionReminder: "WhatsApp reminder",
+    loadDemo: "Load fictional demo data", demoLoaded: "Demo data loaded. Fictional records only.",
+    demoAlreadyLoaded: "Demo data is already loaded."
   },
   ta: {
     tagline: "உங்கள் தொழில், உங்கள் குரல்", title: "உங்கள் தொழிலுக்கு நான் எப்படி உதவலாம்?",
     intro: "மைக்ரோஃபோனைத் தொட்டு இயல்பாகப் பேசுங்கள். சேமிப்பதற்கு முன் விவரங்களைச் சரிபார்க்கலாம்.",
-    tapSpeak: "பேச தொட தொடவும்", listening: "கேட்கிறது… இப்போது பேசுங்கள்", voiceHint: "கீழே கட்டளையைத் தட்டச்சும் செய்யலாம்.",
+    tapSpeak: "பேச தொடவும்", listening: "கேட்கிறது… இப்போது பேசுங்கள்", voiceHint: "கீழே கட்டளையைத் தட்டச்சு செய்யலாம்.",
     review: "கட்டளையைச் சரிபார்க்க", voiceLanguage: "பேசும் மொழி", offlineNote: "குரல் வசதி உலாவியைப் பொறுத்தது. தட்டச்சு எப்போதும் வேலை செய்யும்; பதிவுகள் இந்த சாதனத்தில் சேமிக்கப்படும்.",
     todaySales: "இன்றைய விற்பனை", todayExpenses: "இன்றைய செலவுகள்", pendingPayments: "நிலுவைத் தொகை", lowStock: "குறைந்த சரக்கு",
     lastRecord: "கடைசி உறுதிப்படுத்திய பதிவு", lastRecordSub: "சமீபத்தில் சேமித்த வணிகச் செயல்", export: "CSV ஏற்றுமதி", noRecords: "பதிவுகள் இல்லை. குரல் அல்லது உரைக் கட்டளையை முயற்சிக்கவும்.",
@@ -34,7 +40,12 @@ const translations = {
     customersSub: "வேலை மற்றும் பண வரலாற்றைக் காண பெயரைத் தொடவும்", printSummary: "தினசரி சுருக்கம் அச்சிடு",
     paymentReminders: "பணம் நினைவூட்டல்", clearLocal: "உள்ளூர் தரவை அழி", technicians: "தொழில்நுட்பர்கள்", settings: "அமைப்புகள்",
     voiceFollowup: "குரலில் விவரம் சேர்க்கவும் அல்லது திருத்தவும்", followupExample: "எடுத்துக்காட்டு: “தொலைபேசி எண்ணை 9876543210 என மாற்று”.",
-    applyDetail: "விவரத்தைச் சேர்", speakConfirm: "விவரங்களைச் சொல்லி ஆம்/இல்லை கேள்", confirmSave: "உறுதிசெய்து சேமி"
+    applyDetail: "விவரத்தைச் சேர்", speakConfirm: "விவரங்களைச் சொல்லி ஆம்/இல்லை கேள்", confirmSave: "உறுதிசெய்து சேமி",
+    attentionTitle: "கவனம் தேவைப்படும் பணிகள்", attentionSub: "பின்தொடர வேண்டிய பணிகளும் பண நிலைகளும்",
+    attentionEmpty: "இப்போது கவனம் தேவைப்படுவது எதுவுமில்லை.", attentionAssign: "தொழில்நுட்பரை ஒதுக்கு",
+    attentionUpdate: "பணியைப் புதுப்பி / முடி", attentionPayment: "பணத்தைப் பதிவு செய்", attentionReminder: "WhatsApp நினைவூட்டல்",
+    loadDemo: "கற்பனை டெமோ தரவை ஏற்று", demoLoaded: "டெமோ தரவு ஏற்றப்பட்டது. கற்பனைப் பதிவுகள் மட்டும்.",
+    demoAlreadyLoaded: "டெமோ தரவு ஏற்கனவே ஏற்றப்பட்டுள்ளது."
   }
 };
 
@@ -49,6 +60,8 @@ let pendingRecord = null;
 let activeRecognition = null;
 let voiceMode = "command";
 let toastTimeout;
+let lastFollowupQuestion = "";
+let pendingFollowupField = "";
 
 const language = () => elements["voice-language"].value;
 const currency = value => `₹${Number(value || 0).toLocaleString("en-IN")}`;
@@ -159,6 +172,8 @@ function field(name, label, value = "", options = {}) {
 
 function showRecordDialog(record, jobId = "") {
   pendingRecord = { ...record, jobId };
+  lastFollowupQuestion = "";
+  pendingFollowupField = "";
   const formFields = elements["record-fields"];
   formFields.replaceChildren();
   const intent = record.intent;
@@ -250,7 +265,12 @@ function getFormValues() {
 }
 
 function validPhone(phone) {
-  return String(phone || "").replace(/\D/g, "").length >= 10 && String(phone || "").replace(/\D/g, "").length <= 15;
+  return String(phone || "").replace(/\D/g, "").length === 10;
+}
+
+function validWhatsAppPhone(phone) {
+  const length = String(phone || "").replace(/\D/g, "").length;
+  return length >= 10 && length <= 15;
 }
 
 function updateConfirmButton() {
@@ -262,14 +282,17 @@ function updateConfirmButton() {
     missing = ["customerName", "phone", "address", "appliance", "problem", "preferredTime"].filter(key => !String(values[key] || "").trim());
     if (values.phone && !validPhone(values.phone)) missing.push("valid phone number");
   } else if (["sale", "expense", "credit", "payment"].includes(intent)) {
-    missing = ["amount"].filter(key => !values[key] || Number(values[key]) <= 0);
+    missing = ["amount"].filter(key => values[key] === "" || !Number.isFinite(Number(values[key])) || Number(values[key]) <= 0);
+    if (values.phone && !validPhone(values.phone)) missing.push("valid phone number");
     if (["sale", "expense", "credit", "payment"].includes(intent) && !String(values.description || values.customerName || "").trim()) {
       missing.push(intent === "sale" || intent === "expense" ? "description" : "customer name");
     }
   } else if (intent === "stock_in" || intent === "stock_out") {
-    missing = ["item", "quantity"].filter(key => !String(values[key] || "").trim() || Number(values[key]) <= 0);
+    missing = ["item", "quantity"].filter(key => !String(values[key] || "").trim()
+      || !Number.isFinite(Number(values[key])) || Number(values[key]) <= 0 || !Number.isInteger(Number(values[key])));
   } else if (intent === "job_update") {
-    if (values.amount === "" || Number(values.amount) < 0) missing.push("service charge");
+    if (values.amount === "" || !Number.isFinite(Number(values.amount)) || Number(values.amount) < 0) missing.push("service charge");
+    if (values.paidAmount !== "" && (!Number.isFinite(Number(values.paidAmount)) || Number(values.paidAmount) < 0)) missing.push("valid payment amount");
     if (values.paymentStatus === "partial" && (!values.paidAmount || Number(values.paidAmount) <= 0)) missing.push("partial payment amount");
     if (values.paymentStatus === "partial" && Number(values.paidAmount) > Number(values.amount)) missing.push("partial payment cannot exceed service charge");
   }
@@ -281,30 +304,58 @@ function updateConfirmButton() {
         : `Please add or correct: ${missing.join(", ")}.`)
     : "";
   const tamilUi = getState().settings.interfaceLanguage === "ta";
-  if (intent === "service" && missing.length) {
-    const first = missing[0];
-    const tamil = pendingRecord.language === "ta-IN" || tamilUi;
-    const question = first.includes("phone")
-      ? tamil ? "வாடிக்கையாளரின் தொலைபேசி எண் என்ன?" : pendingRecord.language === "hi-IN" ? "ग्राहक का फ़ोन नंबर क्या है?" : "What is the customer’s phone number?"
-      : first.includes("name")
-        ? tamil ? "வாடிக்கையாளரின் பெயர் என்ன?" : pendingRecord.language === "hi-IN" ? "ग्राहक का नाम क्या है?" : "What is the customer’s name?"
-        : tamil ? `வாடிக்கையாளரின் ${first} என்ன?` : pendingRecord.language === "hi-IN" ? `ग्राहक का ${first} क्या है?` : `What is the customer’s ${first}?`;
-    elements["followup-question"].textContent = question;
-  } else elements["followup-question"].textContent = "";
+  const tamil = pendingRecord.language === "ta-IN" || tamilUi;
+  const hindi = pendingRecord.language === "hi-IN" && !tamil;
+  const first = missing[0] || "";
+  pendingFollowupField = first.includes("phone") ? "phone"
+    : first.includes("name") ? "customerName"
+      : first.includes("description") ? "description"
+        : first.includes("item") ? "item"
+          : first.includes("quantity") ? "quantity"
+            : first.includes("partial payment") || first.includes("payment amount") ? "paidAmount"
+              : first.includes("amount") || first.includes("service charge") ? "amount"
+                : ["address", "appliance", "problem", "preferredTime"].includes(first) ? first : "";
+  const labels = tamil ? {
+    customerName: "வாடிக்கையாளர் பெயர்", phone: "10 இலக்க தொலைபேசி எண்", address: "முகவரி",
+    appliance: "சாதனம்", problem: "பிரச்சனை", preferredTime: "வர விரும்பும் நேரம்",
+    description: "விவரம்", amount: "தொகை", paidAmount: "செலுத்திய தொகை", item: "பொருள்", quantity: "எண்ணிக்கை"
+  } : hindi ? {
+    customerName: "ग्राहक का नाम", phone: "10 अंकों का फ़ोन नंबर", address: "पता",
+    appliance: "उपकरण", problem: "समस्या", preferredTime: "आने का पसंदीदा समय",
+    description: "विवरण", amount: "राशि", paidAmount: "भुगतान की गई राशि", item: "वस्तु", quantity: "मात्रा"
+  } : {
+    customerName: "customer name", phone: "10-digit phone number", address: "address",
+    appliance: "appliance", problem: "problem description", preferredTime: "preferred visit time",
+    description: "description", amount: "amount", paidAmount: "amount paid", item: "item", quantity: "quantity"
+  };
+  const prompt = missing.length && pendingFollowupField
+    ? tamil ? `தயவுசெய்து ${labels[pendingFollowupField]} கூறுங்கள்.`
+      : hindi ? `कृपया ${labels[pendingFollowupField]} बताएं।`
+        : `Please provide the ${labels[pendingFollowupField]}.`
+    : "";
+  elements["followup-section"].hidden = !prompt;
+  elements["followup-question"].textContent = prompt;
+  const question = elements["followup-question"].textContent;
+  if (question && question !== lastFollowupQuestion) {
+    lastFollowupQuestion = question;
+    speak(question, pendingRecord.language || language());
+  } else if (!question) {
+    lastFollowupQuestion = "";
+  }
 }
 
 function getRecordSummary(record, values) {
   if (record.language === "ta-IN") {
-    if (record.intent === "service") return `${values.customerName}. ${values.appliance}. பிரச்சனை: ${values.problem}. தொலைபேசி ${values.phone}. முகவரி: ${values.address}. வர விரும்பும் நேரம்: ${values.preferredTime}. உறுதிப்படுத்த ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.`;
-    if (record.intent === "sale") return `விற்பனை: ${values.description}. தொகை ${values.amount} ரூபாய். உறுதிப்படுத்த ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.`;
-    if (record.intent === "expense") return `செலவு: ${values.description}. தொகை ${values.amount} ரூபாய். உறுதிப்படுத்த ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.`;
-    return `விவரம் ${record.intent}. தொகை ${values.amount || values.quantity || ""}. உறுதிப்படுத்த ஆம் அல்லது இல்லை என்று சொல்லுங்கள்.`;
+    if (record.intent === "service") return `${values.customerName}. ${values.appliance}. பிரச்சனை: ${values.problem}. தொலைபேசி ${values.phone}. முகவரி: ${values.address}. வர விரும்பும் நேரம்: ${values.preferredTime}.`;
+    if (record.intent === "sale") return `விற்பனை: ${values.description}. தொகை ${values.amount} ரூபாய்.`;
+    if (record.intent === "expense") return `செலவு: ${values.description}. தொகை ${values.amount} ரூபாய்.`;
+    return `விவரம் ${record.intent}. தொகை ${values.amount || values.quantity || ""}.`;
   }
   if (record.language === "hi-IN") {
-    if (record.intent === "service") return `${values.customerName}. ${values.appliance}. समस्या: ${values.problem}. फ़ोन ${values.phone}. पता: ${values.address}. आने का पसंदीदा समय: ${values.preferredTime}. पुष्टि के लिए हाँ या नहीं कहें।`;
-    if (record.intent === "sale") return `बिक्री: ${values.description}. राशि ${values.amount} रुपये। पुष्टि के लिए हाँ या नहीं कहें।`;
-    if (record.intent === "expense") return `खर्च: ${values.description}. राशि ${values.amount} रुपये। पुष्टि के लिए हाँ या नहीं कहें।`;
-    return `विवरण ${record.intent}. राशि ${values.amount || values.quantity || ""}. पुष्टि के लिए हाँ या नहीं कहें।`;
+    if (record.intent === "service") return `${values.customerName}. ${values.appliance}. समस्या: ${values.problem}. फ़ोन ${values.phone}. पता: ${values.address}. आने का पसंदीदा समय: ${values.preferredTime}.`;
+    if (record.intent === "sale") return `बिक्री: ${values.description}. राशि ${values.amount} रुपये।`;
+    if (record.intent === "expense") return `खर्च: ${values.description}. राशि ${values.amount} रुपये।`;
+    return `विवरण ${record.intent}. राशि ${values.amount || values.quantity || ""}.`;
   }
   if (record.intent === "service") {
     return `New service request for ${values.customerName}. ${values.appliance}. Problem: ${values.problem}. Phone ${values.phone}. Address: ${values.address}. Preferred time: ${values.preferredTime}.`;
@@ -340,7 +391,8 @@ function commitPendingRecord() {
         id: makeId("job"), customerName: values.customerName.trim(), phone: values.phone.trim(),
         address: values.address.trim(), appliance: values.appliance.trim(), problem: values.problem.trim(),
         preferredTime: values.preferredTime.trim(), technicianId: "", status: "new", parts: "",
-        chargeAmount: null, paidAmount: 0, paymentStatus: "pending", createdAt: now, updatedAt: now
+        chargeAmount: null, paidAmount: 0, paymentStatus: "pending", reportedAt: null, paymentReportedAt: null,
+        createdAt: now, updatedAt: now
       };
       updateState(state => {
         state.jobs.unshift(job);
@@ -404,6 +456,8 @@ function commitPendingRecord() {
         job.parts = values.parts.trim();
         job.chargeAmount = Number(values.amount);
         job.paymentStatus = values.paymentStatus;
+        job.reportedAt = now;
+        job.paymentReportedAt = now;
         job.paidAmount = values.paymentStatus === "paid" ? job.chargeAmount
           : values.paymentStatus === "partial" ? Number(values.paidAmount) : 0;
         job.status = values.paymentStatus === "paid" ? "paid" : "completed";
@@ -437,7 +491,7 @@ function updateLastJobField(correction) {
     return;
   }
   if (correction.field === "phone" && !validPhone(correction.value)) {
-    showToast("The new phone number must have 10–15 digits.", true);
+    showToast("The new phone number must have exactly 10 digits.", true);
     return;
   }
   const saved = withStorage(() => updateState(current => {
@@ -563,8 +617,9 @@ async function handleCommand(text) {
     return;
   }
   if (parsed.intent === "job_update") {
-    const job = getState().jobs.find(item => !["completed", "paid"].includes(item.status));
-    if (!job) showToast("There are no open service jobs to update.", true);
+    const jobs = getState().jobs;
+    const job = jobs.find(item => item.status === "in_progress") || jobs.find(item => item.status === "assigned");
+    if (!job) showToast("There are no assigned or in-progress service jobs to update.", true);
     else showRecordDialog(parsed, job.id);
     elements["voice-status"].textContent = t("voiceHint");
     return;
@@ -602,8 +657,16 @@ function startListening(target = "command") {
   elements["mic-label"].textContent = t("listening");
   elements["voice-status"].classList.remove("error");
   elements["voice-status"].textContent = t("listening");
+  let receivedResult = false;
+  let receivedError = false;
+  const stopListeningUi = () => {
+    elements["mic-button"].classList.remove("listening");
+    elements["voice-wave"].classList.remove("active");
+    elements["mic-label"].textContent = t("tapSpeak");
+  };
   activeRecognition = listenOnce(lang, {
     onResult: text => {
+      receivedResult = true;
       if (voiceMode === "command") {
         elements["command-input"].value = text;
         handleCommand(text);
@@ -621,31 +684,56 @@ function startListening(target = "command") {
       }
     },
     onError: error => {
+      receivedError = true;
       const message = voiceError(error);
+      stopListeningUi();
       elements["voice-status"].textContent = message;
       elements["voice-status"].classList.add("error");
       showToast(message, true);
     },
     onEnd: () => {
-      elements["mic-button"].classList.remove("listening");
-      elements["voice-wave"].classList.remove("active");
-      elements["mic-label"].textContent = t("tapSpeak");
+      stopListeningUi();
       activeRecognition = null;
+      if (!receivedResult && !receivedError) {
+        const message = voiceError("no-speech");
+        elements["voice-status"].textContent = message;
+        elements["voice-status"].classList.add("error");
+        showToast(message, true);
+      }
     }
   });
 }
 
 function applyFollowup(text = document.getElementById("followup-input").value) {
-  if (!pendingRecord || pendingRecord.intent !== "service") return;
+  if (!pendingRecord) return;
+  if (pendingRecord.intent !== "service") {
+    const target = pendingFollowupField;
+    const control = document.getElementById("record-fields-form").elements.namedItem(target);
+    if (!target || !control) return;
+    const raw = text.trim();
+    let value = raw;
+    if (target === "phone") {
+      value = parseWithRules(`Service request, phone number ${raw}`, language()).fields?.phone || raw;
+    } else if (["amount", "paidAmount", "quantity"].includes(target)) {
+      const parsed = parseWithRules(raw, pendingRecord.language || language());
+      value = parsed.amount == null ? raw : String(parsed.amount);
+    }
+    control.value = value;
+    document.getElementById("followup-input").value = "";
+    updateConfirmButton();
+    return;
+  }
   const values = Object.fromEntries(new FormData(document.getElementById("record-fields-form")).entries());
   const lower = text.toLocaleLowerCase();
   const correction = parseWithRules(text, language()).correction;
+  const spokenPhone = parseWithRules(`Service request, phone number ${text}`, language()).fields?.phone;
   if (correction && ["customerName", "phone", "address", "preferredTime"].includes(correction.field)) {
     values[correction.field] = correction.value;
     if (correction.field === "phone") values.phone = correction.value.replace(/[^\d+]/g, "");
   } else {
     const phone = text.match(/(?:phone|mobile|number|தொலைபேசி|கைபேசி|எண்|फोन|मोबाइल|नंबर)?\s*(?:is|to|எண்)?\s*([+]?\d[\d\s()-]{8,}\d)/i);
-    if (phone) values.phone = phone[1].replace(/[^\d+]/g, "");
+    if (spokenPhone) values.phone = spokenPhone;
+    else if (phone) values.phone = phone[1].replace(/[^\d+]/g, "");
     const parsed = parseWithRules(text, language()).fields || {};
     if (parsed.customerName) values.customerName = parsed.customerName;
     if (parsed.address) values.address = parsed.address;
@@ -665,7 +753,12 @@ function applyFollowup(text = document.getElementById("followup-input").value) {
 function speakConfirmation() {
   if (!pendingRecord || elements["confirm-record"].disabled) return;
   const summary = getRecordSummary(pendingRecord, getFormValues());
-  speakThenListen(summary + " Say yes to confirm or no to cancel.", pendingRecord.language || language(), {
+  const prompt = pendingRecord.language === "ta-IN"
+    ? "உறுதிப்படுத்த ஆம் அல்லது இல்லை என்று சொல்லுங்கள்."
+    : pendingRecord.language === "hi-IN"
+      ? "पुष्टि के लिए हाँ या नहीं कहें।"
+      : "Say yes to confirm or no to cancel.";
+  speakThenListen(`${summary} ${prompt}`, pendingRecord.language || language(), {
     onStart: () => { elements["voice-status"].textContent = "Listening for yes or no…"; },
     onResult: text => {
       const answer = text.trim().toLocaleLowerCase();
@@ -691,6 +784,53 @@ function renderMetrics(state) {
   document.getElementById("expense-total").textContent = currency(expenses);
   document.getElementById("pending-total").textContent = currency(creditBalance + jobBalance);
   document.getElementById("low-stock-total").textContent = String(lowStock);
+}
+
+function renderAttention(state) {
+  const list = document.getElementById("attention-list");
+  list.replaceChildren();
+  const items = getAttentionItems(state);
+  if (!items.length) {
+    const empty = document.createElement("div");
+    empty.className = "attention-empty";
+    empty.textContent = t("attentionEmpty");
+    list.append(empty);
+    return;
+  }
+  items.slice(0, 8).forEach(item => {
+    const row = document.createElement("div");
+    row.className = "list-row";
+    const icon = document.createElement("div");
+    icon.className = "row-icon";
+    icon.textContent = item.severity === "high" ? "⚠" : item.severity === "medium" ? "◷" : "▦";
+    const body = document.createElement("div");
+    body.className = "row-body";
+    const title = document.createElement("strong");
+    title.className = "row-title";
+    title.textContent = item.title;
+    const meta = document.createElement("span");
+    meta.className = "row-meta";
+    meta.textContent = item.detail;
+    const actions = document.createElement("div");
+    actions.className = "row-actions";
+    const job = state.jobs.find(candidate => candidate.id === item.jobId);
+    const credit = state.credits.find(candidate => candidate.id === item.creditId);
+    if (item.kind === "unassigned") {
+      actions.append(createButton(t("attentionAssign"), () => document.getElementById("jobs-section").scrollIntoView({ behavior: "smooth" }), "button primary"));
+    } else if (item.kind === "no_report" && job) {
+      actions.append(createButton(t("attentionUpdate"), () => showRecordDialog({ intent: "job_update", language: language(), parts: job.parts, amount: job.chargeAmount, paymentStatus: job.paymentStatus }, job.id), "button primary"));
+    } else if (item.kind === "payment_not_reported" && job) {
+      actions.append(createButton(t("attentionPayment"), () => showRecordDialog({ intent: "job_update", language: language(), parts: job.parts, amount: job.chargeAmount, paymentStatus: "paid" }, job.id), "button primary"));
+    } else if (item.kind === "credit_overdue" && credit) {
+      actions.append(createButton(t("attentionReminder"), () => {
+        try { openWhatsApp(credit.phone, paymentReminderMessage(credit.customerName, credit.balance)); }
+        catch (error) { showToast(error.message, true); }
+      }, "button primary"));
+    }
+    body.append(title, meta, actions);
+    row.append(icon, body);
+    list.append(row);
+  });
 }
 
 function createButton(label, action, className = "button") {
@@ -930,6 +1070,7 @@ function render() {
   const state = getState();
   applyLanguage();
   renderMetrics(state);
+  renderAttention(state);
   renderLastRecord(state);
   renderJobs(state);
   renderTransactions(state);
@@ -986,7 +1127,7 @@ function openTechnicians(editId = "") {
   form.append(nameInput, phoneInput, save);
   form.addEventListener("submit", event => {
     event.preventDefault();
-    if (!validPhone(phoneInput.value)) { showToast("Enter a 10–15 digit phone number.", true); return; }
+    if (!validWhatsAppPhone(phoneInput.value)) { showToast("Enter a 10–15 digit phone number.", true); return; }
     const saved = withStorage(() => updateState(data => {
       const existing = data.technicians.find(item => item.id === editId);
       if (existing) {
@@ -1008,7 +1149,7 @@ function openSettings() {
   const content = document.createElement("div");
   const notice = document.createElement("div");
   notice.className = "warning";
-  notice.textContent = "Optional AI mode sends each command transcript to OpenAI’s API. Your key and records are stored in this browser’s localStorage. Anyone who can access this browser profile may be able to inspect the key. Leave it blank for the private, keyless local parser.";
+  notice.textContent = "Optional AI mode sends each command transcript to OpenAI’s API. Your key and records are stored in this browser’s localStorage. Anyone who can access this browser profile may be able to inspect the key. This is not production-safe; never enter a real key on a shared demo device. Leave it blank for the private, keyless local parser.";
   const form = document.createElement("form");
   form.className = "field-grid";
   form.style.marginTop = "15px";
@@ -1038,7 +1179,18 @@ function openSettings() {
       showToast(input.value.trim() ? "Optional AI enabled. Commands will be sent to OpenAI when parsed." : "Keyless local parsing enabled.");
     }
   });
-  content.append(notice, form);
+  const demo = createButton(t("loadDemo"), () => {
+    let seeded = false;
+    const saved = withStorage(() => updateState(data => {
+      seeded = seedDemoData(data, makeId);
+    }, { undo: false }));
+    if (saved) {
+      document.getElementById("utility-dialog").close();
+      showToast(seeded ? t("demoLoaded") : t("demoAlreadyLoaded"));
+    }
+  }, "button");
+  demo.style.marginTop = "12px";
+  content.append(notice, form, demo);
   openUtility("Settings & privacy", content);
 }
 
@@ -1116,6 +1268,39 @@ function showReminders() {
   catch (error) { showToast(error.message, true); }
 }
 
+function confirmClearLocalData() {
+  const content = document.createElement("div");
+  const warning = document.createElement("p");
+  warning.className = "dialog-copy";
+  warning.textContent = "This permanently removes all VaaniBiz records, technicians, and settings stored in this browser. Export a transaction CSV first if needed; it does not include jobs, balances, or settings. Type CLEAR to confirm.";
+  const exportButton = createButton("Export transaction CSV first", exportCsv);
+  const form = document.createElement("form");
+  form.className = "inline-form";
+  const input = document.createElement("input");
+  input.required = true;
+  input.autocomplete = "off";
+  input.placeholder = "Type CLEAR to confirm";
+  input.setAttribute("aria-label", "Type CLEAR to confirm deleting local data");
+  const button = document.createElement("button");
+  button.type = "submit";
+  button.className = "button danger";
+  button.textContent = "Clear local data";
+  button.disabled = true;
+  input.addEventListener("input", () => { button.disabled = input.value.trim() !== "CLEAR"; });
+  form.append(input, button);
+  form.addEventListener("submit", event => {
+    event.preventDefault();
+    if (input.value.trim() !== "CLEAR") return;
+    if (withStorage(() => resetState())) {
+      document.getElementById("utility-dialog").close();
+      showToast("Local VaaniBiz data cleared.");
+    }
+  });
+  content.append(warning, exportButton, form);
+  openUtility("Clear local data", content);
+  input.focus();
+}
+
 function registerServiceWorker() {
   if (!("serviceWorker" in navigator) || !/^https?:$/.test(location.protocol)) return;
   navigator.serviceWorker.register("./sw.js").catch(error => showToast(`Offline app shell could not be installed: ${error.message}`, true));
@@ -1156,9 +1341,7 @@ document.getElementById("undo-button").addEventListener("click", () => {
   }
 });
 document.getElementById("clear-button").addEventListener("click", () => {
-  if (confirm("Clear all VaaniBiz records, technicians, and settings stored in this browser? This cannot be undone.")) {
-    if (withStorage(() => resetState())) showToast("Local VaaniBiz data cleared.");
-  }
+  confirmClearLocalData();
 });
 document.getElementById("inventory-form").addEventListener("submit", event => {
   event.preventDefault();

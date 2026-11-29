@@ -58,6 +58,34 @@ test("extracts English number words after the sale preposition", () => {
   assert.equal(parsed.amount, 4500);
 });
 
+test("parses Tamil, Hindi, and transliterated number words in amounts", () => {
+  const phrases = [
+    ["மிக்ஸர் விற்றேன் ஆயிரம்", 1000],
+    ["மிக்ஸர் விற்றேன் ஐந்து ஆயிரம்", 5000],
+    ["मिक्सर बेचा पाँच हज़ार", 5000],
+    ["Sold a mixer for paanch sau", 500],
+    ["Sold a mixer for paanch sau rupees", 500]
+  ];
+  for (const [phrase, expected] of phrases) {
+    assert.equal(parseWithRules(phrase).amount, expected, phrase);
+  }
+});
+
+test("extracts customer credit from mixed English and transliterated Tamil", () => {
+  const parsed = parseWithRules("Priya ku 500 credit");
+  assert.equal(parsed.intent, "credit");
+  assert.equal(parsed.amount, 500);
+  assert.equal(parsed.customerName, "Priya");
+});
+
+test("joins speech-recognized phone digits split into words", () => {
+  const spoken = parseWithRules("Service request for Priya, phone number nine eight seven six five four three two one zero");
+  const separated = parseWithRules("Service request for Priya, phone number 9 8 7 6 5 4 3 2 1 0");
+  assert.equal(spoken.fields.phone, "9876543210");
+  assert.equal(separated.fields.phone, "9876543210");
+  assert.equal(parseWithRules("Change the phone number to nine eight seven six five four three two one zero").correction.value, "9876543210");
+});
+
 test("classifies credit, payment, stock, and correction commands", () => {
   assert.equal(parseWithRules("Ramesh owes 2000").intent, "credit");
   assert.equal(parseWithRules("Received payment 500 from Ramesh").intent, "payment");

@@ -13,7 +13,18 @@ const NUMBER_WORDS = new Map([
   ["ஒன்றாயிரம்", 1000], ["एक", 1], ["दो", 2], ["तीन", 3], ["चार", 4], ["पांच", 5], ["पाँच", 5],
   ["छह", 6], ["सात", 7], ["आठ", 8], ["नौ", 9], ["दस", 10], ["बीस", 20], ["तीस", 30],
   ["चालीस", 40], ["पचास", 50], ["साठ", 60], ["सत्तर", 70], ["अस्सी", 80], ["नब्बे", 90],
-  ["सौ", 100], ["हजार", 1000], ["हज़ार", 1000]
+  ["सौ", 100], ["हजार", 1000], ["हज़ार", 1000],
+  ["paanch", 5], ["panch", 5], ["sau", 100], ["hazaar", 1000], ["hazar", 1000]
+]);
+
+const DIGIT_WORDS = new Map([
+  ["zero", "0"], ["oh", "0"], ["one", "1"], ["two", "2"], ["three", "3"], ["four", "4"],
+  ["five", "5"], ["six", "6"], ["seven", "7"], ["eight", "8"], ["nine", "9"],
+  ["பூஜ்ஜியம்", "0"], ["பூஜ்யம்", "0"], ["ஒன்று", "1"], ["ஒரு", "1"], ["இரண்டு", "2"],
+  ["மூன்று", "3"], ["நான்கு", "4"], ["ஐந்து", "5"], ["ஆறு", "6"], ["ஏழு", "7"],
+  ["எட்டு", "8"], ["ஒன்பது", "9"],
+  ["शून्य", "0"], ["एक", "1"], ["दो", "2"], ["तीन", "3"], ["चार", "4"],
+  ["पांच", "5"], ["पाँच", "5"], ["छह", "6"], ["सात", "7"], ["आठ", "8"], ["नौ", "9"]
 ]);
 
 const INTENTS = new Set(["service", "sale", "expense", "credit", "payment", "stock_in", "stock_out", "query", "undo", "assign", "job_update", "correction"]);
@@ -23,7 +34,8 @@ function stripPunctuation(value) {
 }
 
 function numberWordsToNumber(value) {
-  const words = stripPunctuation(value.toLocaleLowerCase()).split(/\s+/).filter(Boolean);
+  const words = stripPunctuation(value.toLocaleLowerCase()).split(/\s+/).filter(Boolean)
+    .filter(word => !["and", "और", "மற்றும்"].includes(word));
   let total = 0;
   let current = 0;
   let found = false;
@@ -43,8 +55,17 @@ function numberWordsToNumber(value) {
   return found ? total + current : null;
 }
 
+function trailingNumberWords(text) {
+  const withoutCurrency = text.replace(/\s*(?:rupees?|ரூபாய்|ரூபா|रुपये?)\s*$/iu, "");
+  const words = stripPunctuation(withoutCurrency.toLocaleLowerCase()).split(/\s+/).filter(Boolean);
+  let start = words.length;
+  while (start > 0 && (NUMBER_WORDS.has(words[start - 1]) || ["and", "और", "மற்றும்"].includes(words[start - 1]))) start -= 1;
+  return start === words.length ? null : numberWordsToNumber(words.slice(start).join(" "));
+}
+
 function stripAmountSuffix(value) {
-  const parts = value.trim().split(/\s+/);
+  const withoutCurrency = value.replace(/\s*(?:rupees?|ரூபாய்|ரூபா|रुपये?)\s*$/iu, "");
+  const parts = withoutCurrency.trim().split(/\s+/);
   let firstAmountPart = parts.length;
   while (firstAmountPart > 0) {
     const token = parts[firstAmountPart - 1].replace(/[.,!?;:()[\]{}]/g, "").toLocaleLowerCase();
@@ -62,7 +83,7 @@ function amountFrom(text, intent) {
 
   const contextualDigits = text.match(/(?:for|at|amount|owes?|owed|pay(?:ment)?|charg(?:e|ed)|cost|செலவு|கடன்|பாக்கி|செலுத்து|के|उधार|खर्च)\s+([\d,]+(?:\.\d{1,2})?)/i);
   if (contextualDigits) return Number(contextualDigits[1].replace(/,/g, ""));
-  const beforeContextDigits = text.match(/([\d,]+(?:\.\d{1,2})?)\s*(?:கடன்|பாக்கி|உதார்|उधार|बाकी)/iu);
+  const beforeContextDigits = text.match(/([\d,]+(?:\.\d{1,2})?)\s*(?:credit|கடன்|பாக்கி|உதார்|उधार|बाकी)/iu);
   if (beforeContextDigits) return Number(beforeContextDigits[1].replace(/,/g, ""));
 
   if (intent === "stock_in" || intent === "stock_out") {
@@ -73,8 +94,7 @@ function amountFrom(text, intent) {
   const trailingDigits = text.match(/(?:^|\s)([\d,]+(?:\.\d{1,2})?)\s*$/);
   if (trailingDigits) return Number(trailingDigits[1].replace(/,/g, ""));
 
-  const trailingWords = text.match(/((?:(?:one|a|an|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|thirty|forty|fifty|sixty|seventy|eighty|ninety|hundred|thousand|ஒன்று|ஒரு|இரண்டு|மூன்று|நான்கு|ஐந்து|ஆறு|ஏழு|எட்டு|ஒன்பது|பத்து|இருபது|முப்பது|நாற்பது|ஐம்பது|அறுபது|எழுபது|எண்பது|தொண்ணூறு|நூறு|நூற்று|ஆயிரம்|ஆயிரத்து|நாலாயிரம்|நாலாயிரத்து|ஐநூறு|ஐந்நூறு|இரண்டாயிரம்|மூவாயிரம்|ஐயாயிரம்|ஆறாயிரம்|ஏழாயிரம்|ஒன்றாயிரம்|एक|दो|तीन|चार|पांच|पाँच|छह|सात|आठ|नौ|दस|बीस|तीस|चालीस|पचास|साठ|सत्तर|अस्सी|नब्बे|सौ|हजार|हज़ार)(?:\s+|$))+)\s*$/iu);
-  const wordValue = trailingWords ? numberWordsToNumber(trailingWords[1]) : null;
+  const wordValue = trailingNumberWords(text);
   if (wordValue !== null) return wordValue;
   if (intent === "expense") {
     const afterExpenseVerb = text.match(/(?:spent|paid|செலவு|செலவழித்தேன்|खर्च)\s+([\d,]+)/i);
@@ -100,7 +120,7 @@ export function classifyIntent(text) {
   if (/\b(stock in|restock|add stock|received stock|stock out|used \d+|use \d+|remove stock)\b/u.test(lower) || /கையிருப்பு.*(சேர்|வந்தது|குறை|எடு)|சரக்கு.*(சேர்|வந்தது|குறை)|स्टॉक.*(आया|जोड़|निकाल)/u.test(lower)) {
     return /\b(stock out|used \d+|use \d+|remove stock)\b|குறை|நீக்கு|எடு|निकाल/u.test(lower) ? "stock_out" : "stock_in";
   }
-  if (/\b(owes?|owed|on credit|udhaar|credit customer|add credit|balance due)\b/u.test(lower) || /கடன்|பாக்கி|கடனாக|उधार|बाकी|कर्ज/u.test(lower)) return "credit";
+  if (/\b(owes?|owed|on credit|credit|udhaar|add credit|balance due)\b/u.test(lower) || /கடன்|பாக்கி|கடனாக|उधार|बाकी|कर्ज/u.test(lower)) return "credit";
   if (/\b(expense|spent|purchase(?:d)?|bought|cost me|paid for)\b/u.test(lower) || /செலவு|செலவழித்தேன்|வாங்கினேன்|खर्च|खरीदा|लागत/u.test(lower)) return "expense";
   if (/\b(service request|repair|fix|broken|faulty|not working|not spinning|leaking|complaint|technician|service call)\b/u.test(lower) || /சேவை|ரிப்பேர்|பழுது|வேலை செய்யவில்லை|சுழலவில்லை|கசிகிறது|मरम्मत|खराब|काम नहीं कर|शिकायत/u.test(lower)) return "service";
   if (/\b(sold|sale|sales|selling)\b/u.test(lower) || /விற்றேன்|விற்பனை|बेचा|बेची|बिक्री/u.test(lower)) return "sale";
@@ -108,7 +128,19 @@ export function classifyIntent(text) {
 }
 
 function extractPhone(text) {
-  const match = text.match(/(?:phone|mobile|number|தொலைபேசி|கைபேசி|எண்|फोन|मोबाइल|नंबर)\s*(?:number)?\s*(?:is|to|எண்)?\s*([+]?\d[\d\s()-]{8,}\d)/i);
+  const marker = /(?:phone|mobile|number|தொலைபேசி|கைபேசி|எண்|फोन|मोबाइल|नंबर)\s*(?:number)?\s*(?:is|to|எண்)?\s*/iu;
+  const markerMatch = text.match(marker);
+  if (markerMatch) {
+    const tail = text.slice(markerMatch.index + markerMatch[0].length);
+    const digits = [];
+    for (const token of stripPunctuation(tail.toLocaleLowerCase()).split(/\s+/)) {
+      if (/^\d+$/.test(token)) digits.push(...token);
+      else if (DIGIT_WORDS.has(token)) digits.push(DIGIT_WORDS.get(token));
+      else if (token) break;
+      if (digits.length >= 10) return digits.slice(0, 10).join("");
+    }
+  }
+  const match = text.match(/(?:phone|mobile|number|தொலைபேசி|கைபேசி|எண்|फोन|मोबाइल|नंबर)\s*(?:number)?\s*(?:is|to|எண்)?\s*([+]?\d[\d\s()-]{8,}\d)/iu);
   const fallback = text.match(/(?:\+?91[\s-]?)?[6-9]\d{9}/);
   return match ? match[1].replace(/[^\d+]/g, "") : fallback ? fallback[0].replace(/[^\d+]/g, "") : "";
 }
@@ -167,7 +199,8 @@ function parseCorrection(text) {
     : /address|முகவரி|पता/i.test(text) ? "address"
     : /name|பெயர்|नाम/i.test(text) ? "customerName"
     : /time|நேரம்|समय/i.test(text) ? "preferredTime" : "";
-  return field ? { field, value: value[1].trim() } : null;
+  const correctedValue = field === "phone" ? extractPhone(`phone number ${value[1]}`) || value[1].trim() : value[1].trim();
+  return field ? { field, value: correctedValue } : null;
 }
 
 function parseServiceFields(text) {
@@ -214,7 +247,7 @@ export function parseWithRules(text, requestedLanguage = "en-IN") {
       || extractName(command)
       || (language !== "en-IN" ? prefixBeforeAmount : "")
       || leadingCustomer
-      || prefixBeforeAmount
+      || prefixBeforeAmount?.replace(/\s+(?:ku|க்கு|के लिए)$/iu, "")
       || "";
     return { ...base, customerName, phone: extractPhone(command) };
   }

@@ -82,7 +82,8 @@
     .section-heading p { margin: 5px 0 0; color: var(--muted); font-size: 14px; }
     .section-heading .button { min-height: 42px; }
     .last-record { min-height: 88px; padding: 18px; }
-    .empty { color: var(--muted); }
+    .empty, .attention-empty { color: var(--muted); }
+    .attention-empty { padding: 18px; }
     .content-grid { display: grid; grid-template-columns: 1.1fr .9fr; gap: 15px; margin-top: 15px; }
     .list { padding: 4px 16px 10px; }
     .list-row { display: flex; align-items: flex-start; gap: 12px; padding: 14px 2px; border-bottom: 1px solid #eef2ee; }
@@ -208,6 +209,13 @@
         <article class="metric"><div class="metric-label" data-i18n="todayExpenses">Today’s expenses</div><div class="metric-value" id="expense-total">₹0</div></article>
         <article class="metric"><div class="metric-label" data-i18n="pendingPayments">Pending payments</div><div class="metric-value" id="pending-total">₹0</div></article>
         <article class="metric"><div class="metric-label" data-i18n="lowStock">Low-stock items</div><div class="metric-value" id="low-stock-total">0</div></article>
+      </section>
+
+      <section class="panel" id="attention-section" aria-labelledby="attention-title">
+        <div class="section-heading">
+          <div><h2 id="attention-title" data-i18n="attentionTitle">Job attention</h2><p data-i18n="attentionSub">Jobs and payments that may need follow-up</p></div>
+        </div>
+        <div class="list" id="attention-list"></div>
       </section>
 
       <section class="panel" aria-labelledby="last-title">
