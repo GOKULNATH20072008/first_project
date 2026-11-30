@@ -23,6 +23,37 @@ test("sets the selected recognition language explicitly for English and Tamil", 
   }
 });
 
+test("keeps recognition continuous and exposes interim transcript updates", () => {
+  const previousWindow = globalThis.window;
+  let recognition;
+  class Recognition {
+    constructor() {
+      recognition = this;
+    }
+    start() {}
+  }
+  globalThis.window = { SpeechRecognition: Recognition };
+  try {
+    const interim = [];
+    const finals = [];
+    listenOnce("en-IN", {
+      onInterim: text => interim.push(text),
+      onResult: text => finals.push(text)
+    });
+    assert.equal(recognition.continuous, true);
+    assert.equal(recognition.interimResults, true);
+
+    const finalResult = { isFinal: true, 0: { transcript: "add 50 rupees" } };
+    const interimResult = { isFinal: false, 0: { transcript: "for repair" } };
+    recognition.onresult({ resultIndex: 0, results: [finalResult, interimResult] });
+    assert.deepEqual(finals, ["add 50 rupees"]);
+    assert.deepEqual(interim, ["for repair"]);
+  } finally {
+    if (previousWindow === undefined) delete globalThis.window;
+    else globalThis.window = previousWindow;
+  }
+});
+
 test("uses business phrase bias only when the browser exposes phrase support", () => {
   const previousWindow = globalThis.window;
   class RecognitionPhrase {

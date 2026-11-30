@@ -59,6 +59,7 @@ const elements = Object.fromEntries([
 let pendingRecord = null;
 let activeRecognition = null;
 let voiceMode = "command";
+let voiceSession = 0;
 let toastTimeout;
 let lastFollowupQuestion = "";
 let pendingFollowupField = "";
@@ -637,7 +638,20 @@ async function handleCommand(text) {
 }
 
 function startListening(target = "command") {
+  if (target === "command" && activeRecognition) {
+    voiceSession += 1;
+    try { activeRecognition.abort?.(); } catch (_) {}
+    activeRecognition = null;
+    elements["mic-button"].classList.remove("listening");
+    elements["voice-wave"].classList.remove("active");
+    elements["mic-label"].textContent = t("tapSpeak");
+    elements["voice-language"].disabled = false;
+    elements["voice-status"].textContent = t("voiceHint");
+    return;
+  }
   voiceMode = target;
+  voiceSession += 1;
+  const thisSession = voiceSession;
   activeRecognition?.abort?.();
   const lang = language();
   if (!supportsRecognition()) {
@@ -659,6 +673,7 @@ function startListening(target = "command") {
   elements["voice-language"].disabled = true;
   let receivedResult = false;
   let receivedError = false;
+  let finalTranscript = "";
   const stopListeningUi = () => {
     elements["mic-button"].classList.remove("listening");
     elements["voice-wave"].classList.remove("active");
@@ -667,19 +682,29 @@ function startListening(target = "command") {
   };
   activeRecognition = listenOnce(lang, {
     onStart: () => {
+      if (voiceSession !== thisSession) return;
       elements["voice-status"].textContent = lang === "ta-IN"
         ? translations.ta.listening : translations.en.listening;
     },
+    onInterim: text => {
+      if (voiceSession !== thisSession) return;
+      const draft = finalTranscript ? `${finalTranscript} ${text}` : text;
+      if (voiceMode === "command") elements["command-input"].value = draft;
+      else if (voiceMode === "followup") document.getElementById("followup-input").value = draft;
+    },
     onResult: text => {
+      if (voiceSession !== thisSession) return;
       receivedResult = true;
+      finalTranscript = finalTranscript ? `${finalTranscript} ${text}` : text;
+      const transcript = finalTranscript;
       if (voiceMode === "command") {
-        elements["command-input"].value = text;
-        handleCommand(text);
+        elements["command-input"].value = transcript;
+        handleCommand(transcript);
       } else if (voiceMode === "followup") {
-        document.getElementById("followup-input").value = text;
-        applyFollowup(text);
+        document.getElementById("followup-input").value = transcript;
+        applyFollowup(transcript);
       } else if (voiceMode === "confirmation") {
-        const normalized = text.trim().toLocaleLowerCase();
+        const normalized = transcript.trim().toLocaleLowerCase();
         if (/^(yes|yeah|yep|ஆமா|ஆமாம்|ஆம்|சரி|சேமி|हां|हाँ|जी|ठीक है)$/u.test(normalized)) commitPendingRecord();
         else if (/^(no|nope|வேண்டாம்|இல்லை|நிறுத்து|नहीं|ना)$/u.test(normalized)) {
           document.getElementById("record-dialog").close();
@@ -689,6 +714,7 @@ function startListening(target = "command") {
       }
     },
     onError: error => {
+      if (voiceSession !== thisSession) return;
       receivedError = true;
       const message = voiceError(error);
       stopListeningUi();
@@ -697,6 +723,7 @@ function startListening(target = "command") {
       showToast(message, true);
     },
     onEnd: () => {
+      if (voiceSession !== thisSession) return;
       stopListeningUi();
       activeRecognition = null;
       if (!receivedResult && !receivedError) {
