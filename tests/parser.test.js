@@ -21,6 +21,17 @@ test("extracts a complete service request without mixing customer name into prob
   assert.match(parsed.fields.preferredTime, /tomorrow.*11 AM/i);
 });
 
+test("extracts a natural service complaint with a possessive name and unlabelled address", () => {
+  const parsed = parseWithRules("Ravi's washing machine not draining, 9876543210, Anna Nagar, tomorrow at 11 AM");
+  assert.equal(parsed.intent, "service");
+  assert.equal(parsed.fields.customerName, "Ravi");
+  assert.equal(parsed.fields.phone, "9876543210");
+  assert.equal(parsed.fields.address, "Anna Nagar");
+  assert.equal(parsed.fields.appliance, "washing machine");
+  assert.equal(parsed.fields.problem, "not draining");
+  assert.equal(parsed.fields.preferredTime, "tomorrow at 11 AM");
+});
+
 test("understands Tamil intent and compound amount words", () => {
   const parsed = parseWithRules("மிக்ஸர் விற்றேன் நாலாயிரத்து ஐநூறு");
   assert.equal(parsed.intent, "sale");
@@ -56,6 +67,24 @@ test("extracts English number words after the sale preposition", () => {
   const parsed = parseWithRules("Sold two mixers for four thousand five hundred");
   assert.equal(parsed.intent, "sale");
   assert.equal(parsed.amount, 4500);
+});
+
+test("extracts sale quantity and amount from English and Tamil-English mixed commands", () => {
+  const english = parseWithRules("Today I sold 5 rice bags for 2500 rupees", "en-IN");
+  assert.equal(english.intent, "sale");
+  assert.equal(english.description, "rice bags");
+  assert.equal(english.quantity, 5);
+  assert.equal(english.amount, 2500);
+  const mixed = parseWithRules("இன்று 5 rice bags விற்றேன் 2500 rupees", "ta-IN");
+  assert.equal(mixed.intent, "sale");
+  assert.equal(mixed.language, "ta-IN");
+  assert.equal(mixed.description, "rice bags");
+  assert.equal(mixed.quantity, 5);
+  assert.equal(mixed.amount, 2500);
+});
+
+test("does not invent a stock quantity when none was recognized", () => {
+  assert.equal(parseWithRules("Add stock rice bags").quantity, "");
 });
 
 test("parses Tamil, Hindi, and transliterated number words in amounts", () => {

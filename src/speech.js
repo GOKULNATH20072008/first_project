@@ -1,3 +1,18 @@
+export const businessVocabulary = [
+  "sales",
+  "expenses",
+  "customer",
+  "inventory",
+  "stock",
+  "payment",
+  "credit",
+  "technician",
+  "repair",
+  "rupees",
+  "kilograms",
+  "quantity"
+];
+
 export function supportsRecognition() {
   return Boolean(window.SpeechRecognition || window.webkitSpeechRecognition);
 }
@@ -12,6 +27,9 @@ export function listenOnce(language, handlers = {}) {
   recognition.lang = language;
   recognition.interimResults = false;
   recognition.maxAlternatives = 1;
+  if ("phrases" in recognition && typeof window.SpeechRecognitionPhrase === "function") {
+    recognition.phrases = businessVocabulary.map(phrase => new window.SpeechRecognitionPhrase(phrase, 5));
+  }
   recognition.onstart = () => handlers.onStart?.();
   recognition.onresult = event => handlers.onResult?.(event.results[0][0].transcript);
   recognition.onerror = event => handlers.onError?.(event.error);
@@ -19,7 +37,10 @@ export function listenOnce(language, handlers = {}) {
   try {
     recognition.start();
   } catch (error) {
-    handlers.onError?.(error.message || "could-not-start");
+    const errorCode = error.name === "NotAllowedError" ? "not-allowed"
+      : error.name === "NotFoundError" || error.name === "DevicesNotFoundError" ? "audio-capture"
+        : error.message || "could-not-start";
+    handlers.onError?.(errorCode);
     return null;
   }
   return recognition;

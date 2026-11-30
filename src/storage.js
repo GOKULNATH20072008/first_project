@@ -5,7 +5,7 @@ const EMPTY_STATE = {
   technicians: [],
   credits: [],
   inventory: [],
-  settings: { apiKey: "", interfaceLanguage: "en", dateRange: "today" },
+  settings: { interfaceLanguage: "en", dateRange: "today" },
   lastRecord: null
 };
 
@@ -26,7 +26,14 @@ function readStored() {
     throw new Error("Saved VaaniBiz data has an unsupported format. Clear local data to start fresh.");
   }
   return {
-    state: { ...copy(EMPTY_STATE), ...stored.state, settings: { ...EMPTY_STATE.settings, ...stored.state.settings } },
+    state: {
+      ...copy(EMPTY_STATE),
+      ...stored.state,
+      settings: {
+        interfaceLanguage: stored.state.settings?.interfaceLanguage || EMPTY_STATE.settings.interfaceLanguage,
+        dateRange: stored.state.settings?.dateRange || EMPTY_STATE.settings.dateRange
+      }
+    },
     undoStack: Array.isArray(stored.undoStack) ? stored.undoStack.slice(-20) : []
   };
 }

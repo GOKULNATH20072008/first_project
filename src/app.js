@@ -1,18 +1,18 @@
-import { detectLanguage, parseWithLLM, parseWithRules } from "./parser.js";
+import { parseWithRules } from "./parser.js";
 import { customerAssignmentMessage, openWhatsApp, paymentReminderMessage, receiptMessage, technicianAssignmentMessage } from "./dispatch.js";
-import { getAttentionItems, seedDemoData } from "./attention.js";
+import { getAttentionItems, seedDemoServiceJobs } from "./attention.js";
 import { canUndo, getState, getStorageError, makeId, resetState, undoState, updateState } from "./storage.js";
 import { listenOnce, speak, speakThenListen, supportsRecognition } from "./speech.js";
 
 const translations = {
   en: {
-    tagline: "Your business, your voice", title: "How can I help with your business?",
-    intro: "Tap the microphone and speak naturally. You’ll review every detail before it’s saved or shared.",
-    tapSpeak: "Tap to speak", listening: "Listening… speak now", voiceHint: "You can also type a command below.",
-    review: "Review command", voiceLanguage: "Speak in", offlineNote: "Voice recognition depends on your browser. Typing works everywhere; records are saved on this device.",
+    tagline: "One simple service workflow", title: "Turn a complaint into a completed job",
+    intro: "Speak or type a service complaint, review and confirm it, then assign the job and track it through completion.",
+    tapSpeak: "Tap to speak", listening: "Listening… speak now", voiceHint: "Speak close to the microphone in a quiet place. Tap to repeat if anything is unclear, or type below.",
+    review: "Review command", voiceLanguage: "Speak in", offlineNote: "Speech recognition works best in Chrome or Edge. Speak close to the microphone in a quiet place; tap to repeat if unclear. Tamil support varies. Firefox and Safari can use typed commands.",
     todaySales: "Today’s sales", todayExpenses: "Today’s expenses", pendingPayments: "Pending payments", lowStock: "Low-stock items",
     lastRecord: "Last confirmed record", lastRecordSub: "Your latest saved business activity", export: "Export CSV", noRecords: "No records yet. Try a voice or text command.",
-    jobs: "Service jobs", jobsSub: "Create, assign, and follow up on work", newJob: "＋ New job", recentActivity: "Recent activity",
+    jobs: "Service jobs", jobsSub: "Review → confirm → assign → complete", newJob: "＋ New job", recentActivity: "Recent activity",
     activitySub: "Sales, expenses, and customer balances", undo: "Undo last", customerCredit: "Customer credit",
     creditSub: "Outstanding balances and reminders", addCredit: "＋ Add credit", inventory: "Inventory",
     inventorySub: "Stock on hand and reorder levels", addStock: "Add stock", customers: "Customers",
@@ -23,17 +23,17 @@ const translations = {
     attentionTitle: "Job attention", attentionSub: "Jobs and payments that may need follow-up",
     attentionEmpty: "Nothing needs attention right now.", attentionAssign: "Assign technician",
     attentionUpdate: "Update / complete", attentionPayment: "Record payment", attentionReminder: "WhatsApp reminder",
-    loadDemo: "Load fictional demo data", demoLoaded: "Demo data loaded. Fictional records only.",
-    demoAlreadyLoaded: "Demo data is already loaded."
+    loadDemo: "Load demo jobs", demoLoaded: "Fictional service jobs loaded.",
+    demoAlreadyLoaded: "The service demo jobs are already loaded.", otherTools: "Other business tools"
   },
   ta: {
-    tagline: "உங்கள் தொழில், உங்கள் குரல்", title: "உங்கள் தொழிலுக்கு நான் எப்படி உதவலாம்?",
-    intro: "மைக்ரோஃபோனைத் தொட்டு இயல்பாகப் பேசுங்கள். சேமிப்பதற்கு முன் விவரங்களைச் சரிபார்க்கலாம்.",
-    tapSpeak: "பேச தொடவும்", listening: "கேட்கிறது… இப்போது பேசுங்கள்", voiceHint: "கீழே கட்டளையைத் தட்டச்சு செய்யலாம்.",
-    review: "கட்டளையைச் சரிபார்க்க", voiceLanguage: "பேசும் மொழி", offlineNote: "குரல் வசதி உலாவியைப் பொறுத்தது. தட்டச்சு எப்போதும் வேலை செய்யும்; பதிவுகள் இந்த சாதனத்தில் சேமிக்கப்படும்.",
+    tagline: "ஒரே சேவைப் பணி", title: "புகாரை முடிந்த பணியாக மாற்றுங்கள்",
+    intro: "சேவைப் புகாரைப் பேசுங்கள் அல்லது தட்டச்சு செய்யுங்கள்; சரிபார்த்து உறுதிசெய்து, தொழில்நுட்பருக்கு ஒதுக்கி முடிக்கும் வரை கண்காணிக்கவும்.",
+    tapSpeak: "பேச தொடவும்", listening: "கேட்கிறது… இப்போது பேசுங்கள்", voiceHint: "அமைதியான இடத்தில் மைக்ரோஃபோனுக்கு அருகில் பேசுங்கள். தெளிவில்லையெனில் மீண்டும் பேசவும் அல்லது கீழே தட்டச்சு செய்யவும்.",
+    review: "கட்டளையைச் சரிபார்க்க", voiceLanguage: "பேசும் மொழி", offlineNote: "Chrome அல்லது Edge-இல் குரல் சிறப்பாகச் செயல்படும். அமைதியான இடத்தில் மைக்ரோஃபோனுக்கு அருகில் பேசுங்கள்; தெளிவில்லையெனில் மீண்டும் பேசுங்கள். தமிழ்க் குரல் ஆதரவு மாறுபடும். Firefox மற்றும் Safari-இல் தட்டச்சு செய்யலாம்.",
     todaySales: "இன்றைய விற்பனை", todayExpenses: "இன்றைய செலவுகள்", pendingPayments: "நிலுவைத் தொகை", lowStock: "குறைந்த சரக்கு",
     lastRecord: "கடைசி உறுதிப்படுத்திய பதிவு", lastRecordSub: "சமீபத்தில் சேமித்த வணிகச் செயல்", export: "CSV ஏற்றுமதி", noRecords: "பதிவுகள் இல்லை. குரல் அல்லது உரைக் கட்டளையை முயற்சிக்கவும்.",
-    jobs: "சேவைப் பணிகள்", jobsSub: "பணிகளை உருவாக்கி ஒதுக்கி கண்காணிக்கவும்", newJob: "＋ புதிய பணி", recentActivity: "சமீபத்திய செயல்கள்",
+    jobs: "சேவைப் பணிகள்", jobsSub: "சரிபார்த்து → உறுதிசெய்து → ஒதுக்கி → முடிக்கவும்", newJob: "＋ புதிய பணி", recentActivity: "சமீபத்திய செயல்கள்",
     activitySub: "விற்பனை, செலவு மற்றும் வாடிக்கையாளர் நிலுவைகள்", undo: "கடைசியை மீளமை", customerCredit: "வாடிக்கையாளர் கடன்",
     creditSub: "நிலுவைத் தொகைகளும் நினைவூட்டல்களும்", addCredit: "＋ கடன் சேர்", inventory: "சரக்கு",
     inventorySub: "கையிருப்பு மற்றும் குறைந்தபட்ச அளவு", addStock: "சரக்கு சேர்", customers: "வாடிக்கையாளர்கள்",
@@ -44,14 +44,14 @@ const translations = {
     attentionTitle: "கவனம் தேவைப்படும் பணிகள்", attentionSub: "பின்தொடர வேண்டிய பணிகளும் பண நிலைகளும்",
     attentionEmpty: "இப்போது கவனம் தேவைப்படுவது எதுவுமில்லை.", attentionAssign: "தொழில்நுட்பரை ஒதுக்கு",
     attentionUpdate: "பணியைப் புதுப்பி / முடி", attentionPayment: "பணத்தைப் பதிவு செய்", attentionReminder: "WhatsApp நினைவூட்டல்",
-    loadDemo: "கற்பனை டெமோ தரவை ஏற்று", demoLoaded: "டெமோ தரவு ஏற்றப்பட்டது. கற்பனைப் பதிவுகள் மட்டும்.",
-    demoAlreadyLoaded: "டெமோ தரவு ஏற்கனவே ஏற்றப்பட்டுள்ளது."
+    loadDemo: "டெமோ பணிகளை ஏற்று", demoLoaded: "கற்பனை சேவைப் பணிகள் ஏற்றப்பட்டன.",
+    demoAlreadyLoaded: "சேவை டெமோ பணிகள் ஏற்கனவே ஏற்றப்பட்டுள்ளன.", otherTools: "பிற வணிக கருவிகள்"
   }
 };
 
 const elements = Object.fromEntries([
   "command-form", "command-input", "voice-language", "mic-button", "mic-label", "voice-status", "voice-wave",
-  "record-dialog", "record-dialog-title", "record-dialog-copy", "record-fields", "record-fields-form",
+  "record-dialog", "record-dialog-title", "record-dialog-copy", "record-original", "record-original-label", "record-original-text", "record-fields", "record-fields-form",
   "missing-fields", "followup-section", "followup-question", "followup-input", "confirm-record", "speak-confirmation",
   "utility-dialog", "utility-title", "utility-content", "toast"
 ].map(id => [id, document.getElementById(id)]));
@@ -98,7 +98,7 @@ function applyLanguage() {
   document.getElementById("language-toggle").textContent = lang === "ta" ? "English" : "தமிழ்";
   elements["command-input"].placeholder = lang === "ta"
     ? "எ.கா. பிரியாவுக்கு வாஷிங் மெஷின் பழுது சேவை"
-    : "e.g. Service request for Priya, washing machine not spinning";
+    : "Ravi's washing machine not draining, 9876543210, Anna Nagar, tomorrow at 11 AM";
   elements["mic-button"].setAttribute("aria-label", lang === "ta" ? "குரல் கட்டளையைப் பேசத் தொடங்கவும்" : "Start voice input");
 }
 
@@ -126,8 +126,9 @@ function voiceError(error) {
   const lang = language();
   const copy = messages[lang] || messages["en-IN"];
   if (error === "not-allowed" || error === "service-not-allowed") return copy.blocked;
+  if (error === "NotAllowedError") return copy.blocked;
   if (error === "no-speech") return copy.silent;
-  if (error === "audio-capture") return copy.missing;
+  if (error === "audio-capture" || error === "NotFoundError" || error === "DevicesNotFoundError") return copy.missing;
   return copy.failed;
 }
 
@@ -203,9 +204,12 @@ function showRecordDialog(record, jobId = "") {
   const titleKey = intent === "stock_in" || intent === "stock_out" ? "stock" : intent;
   elements["record-dialog-title"].textContent = titles[titleKey] || titles.sale;
   elements["record-dialog-copy"].textContent = languageIsTamil
-    ? "விவரங்களைச் சரிபார்க்கவும். உறுதிப்படுத்தும் வரை எதுவும் சேமிக்கப்படாது."
+    ? "தொகை, எண்ணிக்கை, வாடிக்கையாளர் பெயர் உள்ளிட்ட எல்லா விவரங்களையும் சரிபார்த்துத் திருத்தவும். உறுதிப்படுத்தும் வரை எதுவும் சேமிக்கப்படாது."
     : languageIsHindi ? "निकाली गई जानकारी जाँचें। पुष्टि करने तक कुछ भी सेव नहीं होगा."
-      : "Check the extracted details. Nothing is saved until you confirm.";
+      : "Check and correct every extracted detail, especially the amount, quantity, and customer name. Nothing is saved until you confirm.";
+  elements["record-original"].hidden = !record.raw;
+  elements["record-original-label"].textContent = languageIsTamil ? "உங்கள் கட்டளை" : languageIsHindi ? "आपका कमांड" : "Original command";
+  elements["record-original-text"].textContent = record.raw || "";
 
   if (intent === "service") {
     const values = record.fields || {};
@@ -224,6 +228,9 @@ function showRecordDialog(record, jobId = "") {
       field("amount", labels.amount, record.amount, { type: "number", min: "0.01", required: true }),
       field("customerName", labels.customer, record.customerName || "", { placeholder: "Optional" })
     );
+    if (intent === "sale" && record.quantity !== undefined) {
+      formFields.append(field("quantity", labels.quantity, record.quantity, { type: "number", min: "1", required: true }));
+    }
     elements["followup-section"].hidden = true;
   } else if (intent === "credit" || intent === "payment") {
     formFields.append(
@@ -283,6 +290,7 @@ function updateConfirmButton() {
     if (values.phone && !validPhone(values.phone)) missing.push("valid phone number");
   } else if (["sale", "expense", "credit", "payment"].includes(intent)) {
     missing = ["amount"].filter(key => values[key] === "" || !Number.isFinite(Number(values[key])) || Number(values[key]) <= 0);
+    if (values.quantity !== undefined && (!Number.isFinite(Number(values.quantity)) || Number(values.quantity) <= 0)) missing.push("quantity");
     if (values.phone && !validPhone(values.phone)) missing.push("valid phone number");
     if (["sale", "expense", "credit", "payment"].includes(intent) && !String(values.description || values.customerName || "").trim()) {
       missing.push(intent === "sale" || intent === "expense" ? "description" : "customer name");
@@ -347,20 +355,20 @@ function updateConfirmButton() {
 function getRecordSummary(record, values) {
   if (record.language === "ta-IN") {
     if (record.intent === "service") return `${values.customerName}. ${values.appliance}. பிரச்சனை: ${values.problem}. தொலைபேசி ${values.phone}. முகவரி: ${values.address}. வர விரும்பும் நேரம்: ${values.preferredTime}.`;
-    if (record.intent === "sale") return `விற்பனை: ${values.description}. தொகை ${values.amount} ரூபாய்.`;
+    if (record.intent === "sale") return `விற்பனை: ${values.description}. ${values.quantity ? `எண்ணிக்கை ${values.quantity}. ` : ""}${values.customerName ? `வாடிக்கையாளர் ${values.customerName}. ` : ""}தொகை ${values.amount} ரூபாய்.`;
     if (record.intent === "expense") return `செலவு: ${values.description}. தொகை ${values.amount} ரூபாய்.`;
     return `விவரம் ${record.intent}. தொகை ${values.amount || values.quantity || ""}.`;
   }
   if (record.language === "hi-IN") {
     if (record.intent === "service") return `${values.customerName}. ${values.appliance}. समस्या: ${values.problem}. फ़ोन ${values.phone}. पता: ${values.address}. आने का पसंदीदा समय: ${values.preferredTime}.`;
-    if (record.intent === "sale") return `बिक्री: ${values.description}. राशि ${values.amount} रुपये।`;
+    if (record.intent === "sale") return `बिक्री: ${values.description}. ${values.quantity ? `मात्रा ${values.quantity}. ` : ""}${values.customerName ? `ग्राहक ${values.customerName}. ` : ""}राशि ${values.amount} रुपये।`;
     if (record.intent === "expense") return `खर्च: ${values.description}. राशि ${values.amount} रुपये।`;
     return `विवरण ${record.intent}. राशि ${values.amount || values.quantity || ""}.`;
   }
   if (record.intent === "service") {
     return `New service request for ${values.customerName}. ${values.appliance}. Problem: ${values.problem}. Phone ${values.phone}. Address: ${values.address}. Preferred time: ${values.preferredTime}.`;
   }
-  if (record.intent === "sale") return `Sale: ${values.description}, amount ${values.amount} rupees.`;
+  if (record.intent === "sale") return `Sale: ${values.description}${values.quantity ? `, quantity ${values.quantity}` : ""}${values.customerName ? `, customer ${values.customerName}` : ""}, amount ${values.amount} rupees.`;
   if (record.intent === "expense") return `Expense: ${values.description}, amount ${values.amount} rupees.`;
   if (record.intent === "credit") return `${values.customerName} owes ${values.amount} rupees.`;
   if (record.intent === "payment") return `Payment received from ${values.customerName}, ${values.amount} rupees.`;
@@ -368,11 +376,12 @@ function getRecordSummary(record, values) {
   return `${record.intent.replace("_", " ")}: ${values.item || ""}, quantity ${values.quantity || ""}.`;
 }
 
-function saveTransaction(kind, description, amount, customerName = "") {
+function saveTransaction(kind, description, amount, customerName = "", quantity) {
   const entry = {
     id: makeId("tx"), kind, description, amount: Number(amount), customerName: customerName || "",
     createdAt: new Date().toISOString()
   };
+  if (quantity !== undefined) entry.quantity = Number(quantity);
   updateState(state => {
     state.transactions.unshift(entry);
     state.lastRecord = { type: kind, description, customerName: entry.customerName, amount: entry.amount, createdAt: entry.createdAt };
@@ -401,7 +410,10 @@ function commitPendingRecord() {
       });
       showToast("Service request saved. Assign a technician to prepare a WhatsApp hand-off.");
     } else if (record.intent === "sale" || record.intent === "expense") {
-      saveTransaction(record.intent, values.description.trim(), values.amount, values.customerName.trim());
+      saveTransaction(
+        record.intent, values.description.trim(), values.amount, values.customerName.trim(),
+        record.intent === "sale" ? values.quantity : undefined
+      );
       showToast(`${record.intent === "sale" ? "Sale" : "Expense"} saved on this device.`);
     } else if (record.intent === "credit") {
       const customerName = values.customerName.trim();
@@ -565,20 +577,6 @@ function assignJob(jobId, technician, dispatch = false) {
   showToast(dispatch ? `Job assigned to ${technician.name}. Review and send the WhatsApp message.` : `Job assigned to ${technician.name}.`);
 }
 
-async function parseInput(text) {
-  const chosenLanguage = language();
-  const apiKey = getState().settings.apiKey;
-  if (apiKey) {
-    try {
-      const parsed = await parseWithLLM(text, chosenLanguage, apiKey);
-      return { parsed, source: "llm" };
-    } catch (error) {
-      return { parsed: parseWithRules(text, chosenLanguage), source: "fallback", error: error.message };
-    }
-  }
-  return { parsed: parseWithRules(text, chosenLanguage), source: "rules" };
-}
-
 async function handleCommand(text) {
   const command = text.trim();
   if (!command) {
@@ -586,8 +584,7 @@ async function handleCommand(text) {
     return;
   }
   elements["voice-status"].textContent = "Understanding your command…";
-  const { parsed, source, error } = await parseInput(command);
-  if (source === "fallback" && error) showToast(`AI request failed; using the local rule-based parser. ${error}`, true);
+  const parsed = parseWithRules(command, language());
   if (parsed.intent === "undo") {
     if (!canUndo()) showToast("There is no recent record to undo.");
     else {
@@ -635,7 +632,7 @@ async function handleCommand(text) {
   }
   if (parsed.intent === "service" && !parsed.fields) parsed.fields = parseWithRules(command, parsed.language).fields;
   elements["command-input"].value = "";
-  elements["voice-status"].textContent = source === "llm" ? "AI extraction ready. Verify every field." : "Local extraction ready. Verify every field.";
+  elements["voice-status"].textContent = "Local extraction ready. Verify every field.";
   showRecordDialog(parsed);
 }
 
@@ -654,17 +651,25 @@ function startListening(target = "command") {
   }
   elements["mic-button"].classList.add("listening");
   elements["voice-wave"].classList.add("active");
-  elements["mic-label"].textContent = t("listening");
+  elements["mic-label"].textContent = lang === "ta-IN"
+    ? translations.ta.listening : translations.en.listening;
   elements["voice-status"].classList.remove("error");
-  elements["voice-status"].textContent = t("listening");
+  elements["voice-status"].textContent = lang === "ta-IN"
+    ? "மைக்ரோஃபோன் தொடங்குகிறது…" : "Starting microphone…";
+  elements["voice-language"].disabled = true;
   let receivedResult = false;
   let receivedError = false;
   const stopListeningUi = () => {
     elements["mic-button"].classList.remove("listening");
     elements["voice-wave"].classList.remove("active");
     elements["mic-label"].textContent = t("tapSpeak");
+    elements["voice-language"].disabled = false;
   };
   activeRecognition = listenOnce(lang, {
+    onStart: () => {
+      elements["voice-status"].textContent = lang === "ta-IN"
+        ? translations.ta.listening : translations.en.listening;
+    },
     onResult: text => {
       receivedResult = true;
       if (voiceMode === "command") {
@@ -946,9 +951,9 @@ function renderJobs(state) {
         select.append(option);
       });
       actions.append(select);
-      actions.append(createButton("Assign & WhatsApp", () => {
+      actions.append(createButton("Assign technician", () => {
         const selected = state.technicians.find(item => item.id === select.value) || technician;
-        try { assignJob(job.id, selected, true); render(); } catch (error) { render(); showToast(error.message, true); }
+        try { assignJob(job.id, selected); render(); } catch (error) { render(); showToast(error.message, true); }
       }, "button primary"));
     } else if (job.status === "in_progress") {
       actions.append(createButton("Update / complete", () => showRecordDialog({ intent: "job_update", language: language(), parts: job.parts, amount: job.chargeAmount, paymentStatus: job.paymentStatus }, job.id), "button primary"));
@@ -1145,53 +1150,23 @@ function openTechnicians(editId = "") {
 }
 
 function openSettings() {
-  const state = getState();
   const content = document.createElement("div");
-  const notice = document.createElement("div");
-  notice.className = "warning";
-  notice.textContent = "Optional AI mode sends each command transcript to OpenAI’s API. Your key and records are stored in this browser’s localStorage. Anyone who can access this browser profile may be able to inspect the key. This is not production-safe; never enter a real key on a shared demo device. Leave it blank for the private, keyless local parser.";
-  const form = document.createElement("form");
-  form.className = "field-grid";
-  form.style.marginTop = "15px";
-  const label = document.createElement("label");
-  label.className = "field full";
-  label.textContent = "OpenAI API key (optional)";
-  const input = document.createElement("input");
-  input.type = "password";
-  input.autocomplete = "off";
-  input.placeholder = "Paste your key to enable optional extraction";
-  input.value = state.settings.apiKey;
-  input.setAttribute("aria-label", "OpenAI API key");
-  const hint = document.createElement("small");
-  hint.className = "field-note";
-  hint.textContent = "Model: gpt-4o-mini · Fixed endpoint: api.openai.com · Clear this field and save to disable AI.";
-  label.append(input, hint);
-  const save = document.createElement("button");
-  save.type = "submit";
-  save.className = "button primary";
-  save.textContent = "Save AI setting";
-  form.append(label, save);
-  form.addEventListener("submit", event => {
-    event.preventDefault();
-    const saved = withStorage(() => updateState(data => { data.settings.apiKey = input.value.trim(); }, { undo: false }));
-    if (saved) {
-      document.getElementById("utility-dialog").close();
-      showToast(input.value.trim() ? "Optional AI enabled. Commands will be sent to OpenAI when parsed." : "Keyless local parsing enabled.");
-    }
-  });
-  const demo = createButton(t("loadDemo"), () => {
-    let seeded = false;
-    const saved = withStorage(() => updateState(data => {
-      seeded = seedDemoData(data, makeId);
-    }, { undo: false }));
-    if (saved) {
-      document.getElementById("utility-dialog").close();
-      showToast(seeded ? t("demoLoaded") : t("demoAlreadyLoaded"));
-    }
-  }, "button");
-  demo.style.marginTop = "12px";
-  content.append(notice, form, demo);
-  openUtility("Settings & privacy", content);
+  const notice = document.createElement("p");
+  notice.className = "dialog-copy";
+  notice.textContent = "VaaniBiz extracts commands with a local rule-based parser. It does not call an AI API or require, store, or expose API keys. Records stay in this browser.";
+  content.append(notice);
+  openUtility("About & privacy", content);
+}
+
+function loadDemoJobs() {
+  let seeded = false;
+  const saved = withStorage(() => updateState(data => {
+    seeded = seedDemoServiceJobs(data);
+  }, { undo: false }));
+  if (saved) {
+    showToast(seeded ? t("demoLoaded") : t("demoAlreadyLoaded"));
+    document.getElementById("jobs-section").scrollIntoView({ behavior: "smooth" });
+  }
 }
 
 function showCustomerHistory(name) {
@@ -1329,6 +1304,7 @@ document.getElementById("voice-language").addEventListener("change", () => {
 });
 document.getElementById("settings-button").addEventListener("click", openSettings);
 document.getElementById("technicians-button").addEventListener("click", () => openTechnicians());
+document.getElementById("load-demo").addEventListener("click", loadDemoJobs);
 document.getElementById("new-job").addEventListener("click", addNewJob);
 document.getElementById("add-credit").addEventListener("click", () => showRecordDialog({ intent: "credit", language: language() }));
 document.getElementById("export-button").addEventListener("click", exportCsv);

@@ -1,4 +1,4 @@
-const CACHE_NAME = "vaanibiz-shell-v7";
+const CACHE_NAME = "vaanibiz-shell-v8";
 const APP_FILES = [
   "./",
   "./index.html",

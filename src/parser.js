@@ -122,7 +122,7 @@ export function classifyIntent(text) {
   }
   if (/\b(owes?|owed|on credit|credit|udhaar|add credit|balance due)\b/u.test(lower) || /கடன்|பாக்கி|கடனாக|उधार|बाकी|कर्ज/u.test(lower)) return "credit";
   if (/\b(expense|spent|purchase(?:d)?|bought|cost me|paid for)\b/u.test(lower) || /செலவு|செலவழித்தேன்|வாங்கினேன்|खर्च|खरीदा|लागत/u.test(lower)) return "expense";
-  if (/\b(service request|repair|fix|broken|faulty|not working|not spinning|leaking|complaint|technician|service call)\b/u.test(lower) || /சேவை|ரிப்பேர்|பழுது|வேலை செய்யவில்லை|சுழலவில்லை|கசிகிறது|मरम्मत|खराब|काम नहीं कर|शिकायत/u.test(lower)) return "service";
+  if (/\b(service request|repair|fix|broken|faulty|not working|not spinning|not draining|leaking|complaint|technician|service call)\b/u.test(lower) || /சேவை|ரிப்பேர்|பழுது|வேலை செய்யவில்லை|சுழலவில்லை|கசிகிறது|मरम्मत|खराब|काम नहीं कर|शिकायत/u.test(lower)) return "service";
   if (/\b(sold|sale|sales|selling)\b/u.test(lower) || /விற்றேன்|விற்பனை|बेचा|बेची|बिक्री/u.test(lower)) return "sale";
   return "unknown";
 }
@@ -148,6 +148,8 @@ function extractPhone(text) {
 function extractName(text) {
   const match = text.match(/(?:customer(?:\s+name)?|name|for|வாடிக்கையாளர்|பெயர்|ग्राहक|नाम)\s+([^,;]+?)(?=,|;|\s+(?:phone|mobile|number|address|problem|issue|at|முகவரி|எண்|பிரச்சனை|समस्या|पता|फोन)\b|$)/i);
   if (match) return match[1].replace(/^(?:mr|mrs|ms)\.?\s+/i, "").trim();
+  const possessive = text.match(/^\s*([\p{L}][\p{L}'’-]*)['’]s\s+(?=(?:washing machine|washer|refrigerator|fridge|mixer|air conditioner|television|tv|water purifier)\b)/iu);
+  if (possessive) return possessive[1].trim();
   const hindi = text.match(/^\s*([^,;]+?)\s+के लिए(?:\s|,)/u);
   if (hindi) return hindi[1].trim();
   const tamil = text.match(/^\s*([\u0B80-\u0BFF]+?)வுக்கு/u);
@@ -176,15 +178,22 @@ function extractPreferredTime(text) {
 function extractAddress(text) {
   const labeled = text.match(/(?:address|முகவரி|வீடு|முகவரியில்|पता)\s*(?:is|:)?\s*([^,;]+)/iu);
   if (labeled) return labeled[1].trim();
+  const phone = extractPhone(text);
+  if (phone) {
+    const afterPhone = text.slice(text.indexOf(phone) + phone.length).replace(/^[,\s]+/, "");
+    const nextClause = afterPhone.split(/[;,]/, 1)[0].trim();
+    if (nextClause && !/^\d+(?:[,.]\d+)?\s*(?:rupees?|rs\.?|₹)/iu.test(nextClause)) return nextClause;
+  }
   const street = text.match(/\bat\s+(\d{1,5}\s+[^,;]*(?:road|street|st\.?|avenue|lane|நகர்|தெரு|सड़क|रोड)[^,;]*)/iu);
   return street ? street[1].trim() : "";
 }
 
 function extractProblem(text) {
   const clauses = text.split(/[;,]/).map(part => part.trim()).filter(Boolean);
-  let problem = clauses.find(part => /not working|not spinning|leak|noise|broken|cooling|repair|fault|பழுது|ரிப்பேர்|சுழலவில்லை|கசிகிறது|சத்தம்|வேலை செய்யவில்லை|மராமத்து|मरम्मत|खराब|काम नहीं कर|आवाज़|लीक|ठंडा नहीं/iu.test(part));
+  let problem = clauses.find(part => /not working|not spinning|not draining|leak|noise|broken|cooling|repair|fault|பழுது|ரிப்பேர்|சுழலவில்லை|கசிகிறது|சத்தம்|வேலை செய்யவில்லை|மராமத்து|मरम्मत|खराब|काम नहीं कर|आवाज़|लीक|ठंडा नहीं/iu.test(part));
   if (!problem) problem = clauses.at(-1) || "";
   return problem
+    .replace(/^\s*[\p{L}][\p{L}'’-]*['’]s\s+/iu, "")
     .replace(/^\s*[^,;]+?\s+के लिए\s+/u, "")
     .replace(/^\s*[\u0B80-\u0BFF]+?வுக்கு\s*/u, "")
     .replace(/^(?:the problem is|problem|issue|பிரச்சனை|சிக்கல்|समस्या)\s*/i, "")
@@ -226,12 +235,19 @@ export function parseWithRules(text, requestedLanguage = "en-IN") {
   if (intent === "correction") return { ...base, correction: parseCorrection(command) };
   if (intent === "service") return { ...base, fields: parseServiceFields(command) };
   if (intent === "sale") {
-    const item = stripAmountSuffix(command)
+    const saleWithQuantity = command.match(/(?:\bsold\b|விற்றேன்|விற்பனை)\s+(\d+(?:\.\d+)?)\s+(.+?)(?=\s+(?:for|at|₹|rs\.?)\b|$)/iu)
+      || command.match(/(\d+(?:\.\d+)?)\s+(.+?)\s+(?:விற்றேன்|விற்பனை)(?=\s|$)/u);
+    const item = saleWithQuantity?.[2].trim() || stripAmountSuffix(command)
       .replace(/^(?:i\s+)?(?:sold|sale(?:\s+of)?|sales(?:\s+of)?|selling)\s*/iu, "")
       .replace(/\b(?:sold|sale|sales|selling)\b|விற்றேன்|விற்பனை|बेचा|बेची|बिक्री/giu, "")
       .replace(/\s+(?:for|at|க்கு|के लिए)$/iu, "").trim();
     const namedCustomer = command.match(/\bto\s+([A-Z][\w'-]*(?:\s+[A-Z][\w'-]*)?)(?=\s+(?:for|at|₹|rs\.?)|$)/i);
-    return { ...base, description: item.replace(/\s+to\s+[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*)?$/i, "").trim(), customerName: namedCustomer?.[1] || "" };
+    return {
+      ...base,
+      description: item.replace(/\s+to\s+[A-Z][\w'-]*(?:\s+[A-Z][\w'-]*)?$/i, "").trim(),
+      customerName: namedCustomer?.[1] || "",
+      ...(saleWithQuantity ? { quantity: Number(saleWithQuantity[1]) } : {})
+    };
   }
   if (intent === "expense") {
     const description = command.replace(/^(?:i\s+)?(?:spent|paid for|expense|purchased|bought|செலவு|செலவழித்தேன்|வாங்கினேன்|खर्च|खरीदा)\s*/iu, "")
@@ -254,7 +270,7 @@ export function parseWithRules(text, requestedLanguage = "en-IN") {
   if (intent === "stock_in" || intent === "stock_out") {
     const quantity = amountFrom(command, intent);
     const item = extractAppliance(command) || command.replace(/^(?:stock in|restock|add stock|received stock|stock out|used|use|remove stock)\s*/i, "").replace(/[\d,]+/g, "").trim();
-    return { ...base, quantity: quantity || 1, item };
+    return { ...base, quantity: quantity ?? "", item };
   }
   if (intent === "assign") {
     const technician = command.match(/(?:give it to|assign(?:ed)? to|ஒப்படை|को दे दो|सौंप दो)\s+([^,;.]+)/iu);
@@ -270,54 +286,4 @@ export function parseWithRules(text, requestedLanguage = "en-IN") {
     };
   }
   return base;
-}
-
-export async function parseWithLLM(text, language, apiKey) {
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 12000);
-  try {
-    const response = await fetch("https://api.openai.com/v1/chat/completions", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", Authorization: `Bearer ${apiKey}` },
-      signal: controller.signal,
-      body: JSON.stringify({
-        model: "gpt-4o-mini",
-        temperature: 0,
-        response_format: { type: "json_object" },
-        messages: [
-          { role: "system", content: "Extract a small-business voice command. Return only JSON with keys intent, language, amount, description, customerName, phone, address, appliance, problem, preferredTime, technician, parts, paymentStatus, quantity, item, query. intent must be one of service, sale, expense, credit, payment, stock_in, stock_out, query, undo, assign, job_update, correction, unknown. Classify intent from verbs/context, never from appliance names alone. Preserve the user's language. Use null for unknown values. Do not invent missing fields. A request to change one field is intent correction and includes correctionField and correctionValue." },
-          { role: "user", content: `Requested speech language: ${language}. Command: ${text}` }
-        ]
-      })
-    });
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new Error(`LLM request failed (${response.status}): ${detail.slice(0, 300)}`);
-    }
-    const payload = await response.json();
-    const content = payload.choices?.[0]?.message?.content;
-    if (!content) throw new Error("LLM returned an empty extraction.");
-    const result = JSON.parse(content);
-    if (!INTENTS.has(result.intent) && result.intent !== "unknown") throw new Error("LLM returned an unsupported intent.");
-    const detectedLanguage = detectLanguage(text, language);
-    const resultLanguage = ["en-IN", "ta-IN", "hi-IN"].includes(result.language) ? result.language : detectedLanguage;
-    return {
-      ...result,
-      language: resultLanguage,
-      amount: result.amount != null && Number.isFinite(Number(result.amount)) ? Number(result.amount) : null,
-      correction: result.correctionField ? { field: result.correctionField, value: result.correctionValue || "" } : undefined,
-      fields: result.intent === "service" ? {
-        customerName: result.customerName || "",
-        phone: result.phone || "",
-        address: result.address || "",
-        appliance: result.appliance || "",
-        problem: result.problem || "",
-        preferredTime: result.preferredTime || "",
-        technician: result.technician || ""
-      } : result.fields,
-      raw: text
-    };
-  } finally {
-    clearTimeout(timeout);
-  }
 }

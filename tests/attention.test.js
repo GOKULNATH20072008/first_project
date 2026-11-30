@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { getAttentionItems, seedDemoData } from "../src/attention.js";
+import { getAttentionItems, seedDemoServiceJobs } from "../src/attention.js";
 
 const hour = 60 * 60 * 1000;
 const day = 24 * hour;
@@ -23,13 +23,15 @@ test("flags unassigned, stale, unreported, overdue, and payment-unreported recor
   ]));
 });
 
-test("demo seeding is idempotent and uses stable record ids", () => {
+test("service demo seeding is idempotent and leaves unrelated records untouched", () => {
   const state = { jobs: [], technicians: [], credits: [], inventory: [], transactions: [], settings: {} };
-  let nextId = 0;
-  const makeId = prefix => `${prefix}-${nextId++}`;
 
-  assert.equal(seedDemoData(state, makeId), true);
-  const counts = [state.jobs.length, state.technicians.length, state.credits.length, state.inventory.length, state.transactions.length];
-  assert.equal(seedDemoData(state, makeId), false);
-  assert.deepEqual([state.jobs.length, state.technicians.length, state.credits.length, state.inventory.length, state.transactions.length], counts);
+  assert.equal(seedDemoServiceJobs(state), true);
+  assert.equal(state.jobs.length, 3);
+  assert.equal(state.technicians.length, 1);
+  assert.equal(state.jobs.find(job => job.id === "demo-job-ravi").problem, "Not draining");
+  assert.equal(state.jobs.filter(job => job.technicianId === "demo-technician").length, 2);
+  assert.deepEqual([state.credits.length, state.inventory.length, state.transactions.length], [0, 0, 0]);
+  assert.equal(seedDemoServiceJobs(state), false);
+  assert.equal(state.jobs.length, 3);
 });

@@ -74,34 +74,36 @@ export function getAttentionItems(state, now = Date.now()) {
   return items;
 }
 
-export function seedDemoData(state, makeId) {
-  if (state.jobs.some(job => job.id === "demo-job-unassigned")) return false;
+export function seedDemoServiceJobs(state) {
+  if (state.jobs.some(job => job.id === "demo-job-ravi")) return false;
 
   const now = Date.now();
   const timestamp = hoursAgo => new Date(now - hoursAgo * HOUR).toISOString();
   const technicianId = "demo-technician";
-  state.technicians.push({ id: technicianId, name: "Ravi Demo", phone: "919876543210" });
+  if (!state.technicians.some(technician => technician.id === technicianId)) {
+    state.technicians.push({ id: technicianId, name: "Demo Technician", phone: "919876543210" });
+  }
   state.jobs.unshift(
     {
-      id: "demo-job-unassigned",
-      customerName: "Asha Demo",
+      id: "demo-job-ravi",
+      customerName: "Ravi Kumar",
       phone: "9876543210",
-      address: "12 Sample Street",
+      address: "Anna Nagar",
       appliance: "Washing machine",
-      problem: "Not spinning",
-      preferredTime: "Tomorrow morning",
+      problem: "Not draining",
+      preferredTime: "Tomorrow at 11 AM",
       technicianId: "",
       status: "new",
       parts: "",
       chargeAmount: null,
       paidAmount: 0,
       paymentStatus: null,
-      createdAt: timestamp(72),
-      updatedAt: timestamp(72)
+      createdAt: timestamp(2),
+      updatedAt: timestamp(2)
     },
     {
-      id: "demo-job-no-report",
-      customerName: "Kiran Demo",
+      id: "demo-job-assigned",
+      customerName: "Meena Demo",
       phone: "9876543211",
       address: "8 Sample Road",
       appliance: "Refrigerator",
@@ -113,60 +115,26 @@ export function seedDemoData(state, makeId) {
       chargeAmount: null,
       paidAmount: 0,
       paymentStatus: null,
-      createdAt: timestamp(48),
-      updatedAt: timestamp(36)
+      createdAt: timestamp(3),
+      updatedAt: timestamp(2)
     },
     {
-      id: "demo-job-payment",
-      customerName: "Meena Demo",
+      id: "demo-job-progress",
+      customerName: "Kiran Demo",
       phone: "9876543212",
       address: "4 Sample Avenue",
       appliance: "Mixer",
-      problem: "Making noise",
-      preferredTime: "Yesterday",
+      problem: "Making a noise",
+      preferredTime: "Today",
       technicianId,
-      status: "completed",
-      parts: "Coupler",
-      chargeAmount: 900,
+      status: "in_progress",
+      parts: "",
+      chargeAmount: null,
       paidAmount: 0,
       paymentStatus: null,
-      createdAt: timestamp(30),
-      updatedAt: timestamp(24)
+      createdAt: timestamp(4),
+      updatedAt: timestamp(1)
     }
   );
-  state.credits.unshift({
-    id: "demo-credit-overdue",
-    customerName: "Arun Demo",
-    phone: "9876543213",
-    balance: 2500,
-    createdAt: timestamp(24 * 10),
-    updatedAt: timestamp(24 * 10)
-  });
-  state.inventory.push({ id: "demo-stock-low", name: "Mixer coupler", quantity: 1, threshold: 2 });
-  state.transactions.unshift(
-    {
-      id: makeId("demo-sale"),
-      kind: "sale",
-      description: "Demo mixer sale",
-      amount: 4500,
-      customerName: "Asha Demo",
-      createdAt: timestamp(3)
-    },
-    {
-      id: makeId("demo-expense"),
-      kind: "expense",
-      description: "Demo spare parts",
-      amount: 800,
-      customerName: "",
-      createdAt: timestamp(4)
-    }
-  );
-  state.lastRecord = {
-    type: "demo sale",
-    description: "Demo mixer sale",
-    customerName: "Asha Demo",
-    amount: 4500,
-    createdAt: timestamp(3)
-  };
   return true;
 }
