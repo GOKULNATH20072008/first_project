@@ -146,10 +146,10 @@ function extractPhone(text) {
 }
 
 function extractName(text) {
-  const match = text.match(/(?:customer(?:\s+name)?|name|for|வாடிக்கையாளர்|பெயர்|ग्राहक|नाम)\s+([^,;]+?)(?=,|;|\s+(?:phone|mobile|number|address|problem|issue|at|முகவரி|எண்|பிரச்சனை|समस्या|पता|फोन)\b|$)/i);
-  if (match) return match[1].replace(/^(?:mr|mrs|ms)\.?\s+/i, "").trim();
-  const possessive = text.match(/^\s*([\p{L}][\p{L}'’-]*)['’]s\s+(?=(?:washing machine|washer|refrigerator|fridge|mixer|air conditioner|television|tv|water purifier)\b)/iu);
+  const possessive = text.match(/(?:^\s*|\bfor\s+)([\p{L}][\p{L}'’-]*)['’]s\s+(?=(?:washing machine|washer|refrigerator|fridge|mixer|air conditioner|television|tv|water purifier)\b)/iu);
   if (possessive) return possessive[1].trim();
+  const match = text.match(/(?:customer(?:\s+name)?|name|for|வாடிக்கையாளர்|பெயர்|ग्राहक|नाम)\s+([^,;]+?)(?=,|;|\s+(?:phone|mobile|number|address|problem|issue|at|washing machine|washer|refrigerator|fridge|mixer|air conditioner|television|tv|water purifier|not working|not spinning|not draining|leaking|broken|முகவரி|எண்|பிரச்சனை|சிக்கல்|சுழலவில்லை|கசிகிறது|வேலை செய்யவில்லை|समस्या|पता|फोन|खराब)\b|$)/iu);
+  if (match) return match[1].replace(/^(?:mr|mrs|ms)\.?\s+/i, "").trim();
   const hindi = text.match(/^\s*([^,;]+?)\s+के लिए(?:\s|,)/u);
   if (hindi) return hindi[1].trim();
   const tamil = text.match(/^\s*([\u0B80-\u0BFF]+?)வுக்கு/u);
@@ -175,24 +175,32 @@ function extractPreferredTime(text) {
   return match ? match[1].trim() : "";
 }
 
+function trimServiceDetail(value) {
+  return value.split(/\s+(?=(?:phone|mobile|number|address|problem|issue|washing machine|washer|refrigerator|fridge|mixer|air conditioner|television|tv|water purifier|not working|not spinning|not draining|leaking|broken|tomorrow|today|tonight|morning|afternoon|evening|முகவரி|எண்|பிரச்சனை|சிக்கல்|சுழலவில்லை|கசிகிறது|வேலை செய்யவில்லை|நாளை|இன்று|காலை|மாலை|समस्या|पता|फोन|खराब|कल|आज|सुबह|शाम)(?=\s|$))/iu, 1)[0].trim();
+}
+
 function extractAddress(text) {
   const labeled = text.match(/(?:address|முகவரி|வீடு|முகவரியில்|पता)\s*(?:is|:)?\s*([^,;]+)/iu);
-  if (labeled) return labeled[1].trim();
+  if (labeled) return trimServiceDetail(labeled[1]);
   const phone = extractPhone(text);
   if (phone) {
     const afterPhone = text.slice(text.indexOf(phone) + phone.length).replace(/^[,\s]+/, "");
     const nextClause = afterPhone.split(/[;,]/, 1)[0].trim();
-    if (nextClause && !/^\d+(?:[,.]\d+)?\s*(?:rupees?|rs\.?|₹)/iu.test(nextClause)) return nextClause;
+    if (nextClause && !/^\d+(?:[,.]\d+)?\s*(?:rupees?|rs\.?|₹)/iu.test(nextClause)) return trimServiceDetail(nextClause);
   }
   const street = text.match(/\bat\s+(\d{1,5}\s+[^,;]*(?:road|street|st\.?|avenue|lane|நகர்|தெரு|सड़क|रोड)[^,;]*)/iu);
-  return street ? street[1].trim() : "";
+  return street ? trimServiceDetail(street[1]) : "";
 }
 
 function extractProblem(text) {
   const clauses = text.split(/[;,]/).map(part => part.trim()).filter(Boolean);
-  let problem = clauses.find(part => /not working|not spinning|not draining|leak|noise|broken|cooling|repair|fault|பழுது|ரிப்பேர்|சுழலவில்லை|கசிகிறது|சத்தம்|வேலை செய்யவில்லை|மராமத்து|मरम्मत|खराब|काम नहीं कर|आवाज़|लीक|ठंडा नहीं/iu.test(part));
+  const problemPattern = /not working|not spinning|not draining|leak|noise|broken|cooling|repair|fault|பழுது|ரிப்பேர்|சுழலவில்லை|கசிகிறது|சத்தம்|வேலை செய்யவில்லை|மராமத்து|मरम्मत|खराब|काम नहीं कर|आवाज़|लीक|ठंडा नहीं/iu;
+  let problem = clauses.find(part => problemPattern.test(part));
   if (!problem) problem = clauses.at(-1) || "";
-  return problem
+  const problemStart = problem.match(problemPattern);
+  if (problemStart) problem = problem.slice(problemStart.index);
+  return trimServiceDetail(problem)
+    .replace(/^\s*(?:service request|service call|repair request)\s+(?:for\s+)?/iu, "")
     .replace(/^\s*[\p{L}][\p{L}'’-]*['’]s\s+/iu, "")
     .replace(/^\s*[^,;]+?\s+के लिए\s+/u, "")
     .replace(/^\s*[\u0B80-\u0BFF]+?வுக்கு\s*/u, "")

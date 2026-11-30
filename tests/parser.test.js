@@ -32,6 +32,16 @@ test("extracts a natural service complaint with a possessive name and unlabelled
   assert.equal(parsed.fields.preferredTime, "tomorrow at 11 AM");
 });
 
+test("does not capture the full complaint as customer name after a service-request prefix", () => {
+  const parsed = parseWithRules("Service request for Ravi's washing machine not draining phone number 9876543210 address 12 MG Road tomorrow at 11 AM");
+  assert.equal(parsed.fields.customerName, "Ravi");
+  assert.equal(parsed.fields.phone, "9876543210");
+  assert.equal(parsed.fields.address, "12 MG Road");
+  assert.equal(parsed.fields.appliance, "washing machine");
+  assert.equal(parsed.fields.problem, "not draining");
+  assert.equal(parsed.fields.preferredTime, "tomorrow at 11 AM");
+});
+
 test("understands Tamil intent and compound amount words", () => {
   const parsed = parseWithRules("மிக்ஸர் விற்றேன் நாலாயிரத்து ஐநூறு");
   assert.equal(parsed.intent, "sale");
